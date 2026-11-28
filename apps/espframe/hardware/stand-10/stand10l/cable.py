@@ -1,8 +1,11 @@
-"""Landscape stand (COM-684). Cable path from the plug exit to the panel jack, sampled as world-frame points.
+"""Landscape stand (COM-684, rerouted in COM-722). Cable path from the plug exit to the panel jack, sampled as
+world-frame points.
 
-Path: plug exit (pointing −x) -> an R bend rearwards, through the plate's edge notch -> an R bend to "down the
-screen" behind the plate -> a straight drop through the lid's notch into the tray -> one R bend to flat-rearward on
-the tray floor -> one free stadium coil in the tray (rising so the crossover stacks) -> into the back of the jack body.
+Path: plug exit (pointing −x) -> an R bend down the screen, in the gap between the shell's back and the plate -> a
+straight run down the left wall, outside the bottom-left riser and under the frame's M3 bosses -> an R bend rearwards
+onto the floor, through the plate's bottom-left notch and the foot's front slot -> straight back into the tray -> an R
+bend right -> along the tray floor -> an R bend rearwards -> into the back of the jack body in the middle of the rear
+wall. No coil: the spare lead lies loose in the tray.
 """
 
 import math
@@ -19,11 +22,8 @@ class CablePath:
     points: list            # world Vectors, ~1 mm apart
     length: float           # mm, plug exit to jack body
     min_radius: float       # tightest bend along the path, mm
-    bend_end: int           # index of the last point of the floor bend (everything before it is plug-side)
-    behind: int             # index of the first point behind the plate (after the notch)
-    drop: float             # straight drop behind the plate before the floor bend (spare room), mm
-    loop_start: int         # index of the first loop point
-    loop_end: int
+    bend_end: int           # index of the last point of the floor bend (everything before it is behind the board)
+    drop: float             # straight run down the wall before the floor bend (spare room), mm
 
 
 def _arc(cx, cy, r, a0, a1, z0, z1, n=None):
@@ -42,76 +42,63 @@ def _line(a, b, n=None):
     return [tuple(a[k] + (b[k] - a[k]) * i / n for k in range(3)) for i in range(n + 1)]
 
 
-def build_path() -> CablePath:
-    R = p.BEND_R
-    r = p.CABLE_D / 2
-    x = p.CABLE_X
-    # Behind the board, in the screen frame (x, up, depth): bend 1 in the x–depth plane from heading −x to heading
-    # rearwards, centred R behind the plug's end; bend 2 in the up–depth plane from rearwards to down the screen.
-    d0 = p.PORT_DEPTH
-    head = [(p.PLUG_END_X + R * math.cos(a), p.PORT_Y, d0 + R + R * math.sin(a))
-            for a in (math.radians(-90 - 90 * i / 30) for i in range(31))]
-    head += [(x, p.PORT_Y - R + R * math.sin(a), d0 + R + R * math.cos(a))
-             for a in (math.radians(90 - 90 * i / 30) for i in range(1, 31))]
-    head_w = [screen_point(*q) for q in head]
-    behind = next((i for i, q in enumerate(head) if q[2] > p.D_PLATE_BACK), None)
-    if behind is None:
-        raise ValueError(f"cable never reaches behind the plate (back {p.D_PLATE_BACK:.1f} mm, "
-                         f"deepest {max(q[2] for q in head):.1f} mm)")
-    e0 = screen_point(x, p.CABLE_DROP_Y, p.CABLE_DEPTH)
+def floor_bend_start_y() -> float:
+    """Screen-frame height where the cable leaves the wall run for the floor bend: the bend (in the up–depth plane,
+    from down the screen to world-rearward, 90° + the lean) drops R·(1 + S) in world Z and must end on the floor."""
+    R, r = p.BEND_R, p.CABLE_D / 2
     z_floor = p.FLOOR + r
-    # Straight drop down the screen (-S, -C) so the R bend ends with the cable on the tray floor.
-    # The drop length is the spare room under the plug: negative would mean the bend can't fit.
-    drop = (e0.Z - R * (1 + p.S) - z_floor) / p.C
-    e = Vector(x, e0.Y - max(drop, 0) * p.S, e0.Z - max(drop, 0) * p.C)
-    straight = _line((x, e0.Y, e0.Z), (x, e.Y, e.Z)) if drop > 0.5 else [(x, e0.Y, e0.Z)]
-    # Bend in the YZ plane: start heading down the screen; centre is R towards the rear.
-    cy, cz = e.Y + R * p.C, e.Z - R * p.S
-    a0 = math.atan2(e.Z - cz, e.Y - cy)            # ≈ 170°
-    a1 = math.radians(270)
-    bend = [(v.X, v.Y, v.Z) for v in head_w[:-1]] + straight[:-1] + [(x, yy, zz) for (yy, zz, _) in _arc(cy, cz, R, a0, a1, 0, 0)]
-    z_top = z_floor + p.CABLE_D                     # second pass rides over the first at the crossover
-    end_bend = bend[-1]
-    run = _line(end_bend, (x, p.COIL_Y, z_floor))
+    z0 = screen_point(p.CABLE_X, 0, p.PORT_DEPTH).Z          # wall-run line at the shell's bottom edge
+    return (z_floor + R * (1 + p.S) - z0) / p.C
 
-    rc = p.COIL_W / 2 + r
-    ls = p.COIL_LEN - p.COIL_W
-    c1, c2 = x + rc, x + rc + ls
-    seg_len = [math.pi * rc / 2, ls, math.pi * rc, ls, math.pi * rc / 2]
-    total = sum(seg_len)
-    zs = [z_floor]
-    for s in seg_len:
-        zs.append(zs[-1] + (z_top - z_floor) * s / total)
-    loop = []
-    loop += _arc(c1, p.COIL_Y, rc, math.pi, math.pi / 2, zs[0], zs[1])
-    loop += _line((c1, p.COIL_Y + rc, zs[1]), (c2, p.COIL_Y + rc, zs[2]))
-    loop += _arc(c2, p.COIL_Y, rc, math.pi / 2, -math.pi / 2, zs[2], zs[3])
-    loop += _line((c2, p.COIL_Y - rc, zs[3]), (c1, p.COIL_Y - rc, zs[4]))
-    loop += _arc(c1, p.COIL_Y, rc, -math.pi / 2, -math.pi, zs[4], zs[5])
 
-    if p.COIL_DIR < 0:   # mirror the coil to the port's left
-        loop = [(2 * x - lx, ly, lz) for lx, ly, lz in loop]
+def build_path() -> CablePath:
+    R, Rw = p.BEND_R, p.WALL_BEND_R
+    r = p.CABLE_D / 2
+    x, d0 = p.CABLE_X, p.PORT_DEPTH
+    # Bend off the plug, in the screen plane at the port's depth: from heading −x to heading down, centre Rw below
+    # the plug's end.
+    cy = p.PORT_Y - Rw
+    head = [(p.PLUG_END_X + Rw * math.cos(a), cy + Rw * math.sin(a), d0)
+            for a in (math.radians(90 + 90 * i / 40) for i in range(41))]
+    # Straight down the wall to the floor bend.
+    y1 = floor_bend_start_y()
+    drop = cy - y1
+    if drop < 0:
+        raise ValueError(f"no room for the floor bend: it must start at y {y1:.1f}, below the wall bend's end y {cy:.1f}")
+    head += _line((x, cy, d0), (x, y1, d0))[1:]
+    world = [screen_point(*q) for q in head]
 
-    # S-curve to the inner end of the jack body: cosine profile in X (gentlest jog for its
-    # length), Z eased up to the jack height. The jack sits low enough that the cable
-    # stays under the lid the whole way.
+    # Floor bend in the world YZ plane, from down the screen (−S, −C) to rearward (+Y); its centre is R along the
+    # normal (C, −S), and it ends R below the centre, on the tray floor.
+    e = world[-1]
+    ccy, ccz = e.Y + R * p.C, e.Z - R * p.S
+    a0 = math.atan2(e.Z - ccz, e.Y - ccy)
+    bend = [(v.X, v.Y, v.Z) for v in world[:-1]] + [(x, yy, zz) for (yy, zz, _) in _arc(ccy, ccz, R, a0, 1.5 * math.pi, 0, 0)]
+    fx, fy, z_floor = bend[-1]
+
+    # Straight back through the slot into the tray, an R bend right, along the floor, an R bend rearwards onto the jack's
+    # line, and straight into the inner end of the jack body, easing up from the floor to the jack's height.
     jx, jy, jz = p.JACK_X, p.FOOT_D - p.JACK_WEB_T - p.JACK_BODY_L, p.JACK_Z
-    sx, sy, sz = loop[-1]
-    exitp = []
-    span = jy - sy
-    if span <= 0:
-        raise ValueError(f"jack inner end Y {jy:.1f} is not behind the coil exit Y {sy:.1f}")
-    n = max(1, int(span))
-    for i in range(n + 1):
-        t = i / n
-        s = (1 - math.cos(math.pi * t)) / 2
-        exitp.append((sx + (jx - sx) * s, sy + (jy - sy) * t, sz + (jz - sz) * s))
+    ty = max(p.TURN_Y, fy)
+    if jy < ty + 2 * R:
+        raise ValueError(f"jack inner end Y {jy:.1f} leaves no room for two R{R:g} bends from Y {ty:.1f}")
+    if jx - R < fx + R:
+        raise ValueError(f"jack x {jx:.1f} is too close to the cable's line x {fx:.1f} for two R{R:g} bends")
+    tail = _line((fx, fy, 0), (fx, ty, 0)) if ty - fy > 0.5 else [(fx, fy, 0)]
+    tail += _arc(fx + R, ty, R, math.pi, math.pi / 2, 0, 0)[1:]
+    tail += _line((fx + R, ty + R, 0), (jx - R, ty + R, 0))[1:]
+    tail += _arc(jx - R, ty + 2 * R, R, -math.pi / 2, 0, 0, 0)[1:]
+    tail += _line((jx, ty + 2 * R, 0), (jx, jy, 0))[1:]
+    tl = [0.0]
+    for i in range(1, len(tail)):
+        tl.append(tl[-1] + math.dist(tail[i - 1], tail[i]))
+    run = [(tx, tyy, z_floor + (jz - z_floor) * (1 - math.cos(math.pi * l / tl[-1])) / 2)
+           for (tx, tyy, _), l in zip(tail, tl)]
 
-    pts = bend + run[1:] + loop[1:] + exitp[1:]
+    pts = bend + run[1:]
     vecs = [Vector(*q) for q in pts]
     length = sum((vecs[i + 1] - vecs[i]).length for i in range(len(vecs) - 1))
-    return CablePath(vecs, length, _min_radius(vecs), len(bend) - 1, behind, drop, len(bend) + len(run) - 2,
-                     len(bend) + len(run) + len(loop) - 3)
+    return CablePath(vecs, length, _min_radius(vecs), len(bend) - 1, drop)
 
 
 def _min_radius(v):

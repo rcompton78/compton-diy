@@ -12,7 +12,7 @@ FELT_CLEAR off it.
 from build123d import Align, Cylinder, Part, Plane, Pos, Rectangle, Rot, extrude, loft
 
 from . import params as p
-from .frames import SCREEN_TO_WORLD, box, screen_box
+from .frames import SCREEN_TO_WORLD, box, screen_box, screen_point
 from .plate import frame_tab_spans
 
 
@@ -25,20 +25,22 @@ def build_frame() -> Part:
     (ox0, ox1), (_, oy1) = p.FRAME_X, p.FRAME_Y
     (px0, px1), (py0, py1) = p.OPEN_X, p.OPEN_Y
     z_back = p.FRAME_FACE_GAP                       # face rear surface (towards the glass)
-    z_front = z_back + p.FRAME_FACE_T
-    ch, bev = p.FRAME_OUTER_CH, p.FRAME_BEVEL
+    z_front = z_back + p.FRAME_FACE_T                # front surface at the outer edge
+    z_inner = z_back + p.FRAME_FACE_T_INNER          # front surface at the opening
+    rim = p.FRAME_RIM
     # The face and side walls run on down, then get cut level at the desk felt below.
     fy0 = -60.0
+    # Screen y where the face's outer front edge meets the desk felt: the slope's bottom edge starts a rim above it.
+    z0 = screen_point(0, 0, -z_front).Z
+    y_desk = (p.DESK_FELT_T - z0) / p.C
 
-    # Face: straight outer band, then a 45° outer chamfer to the front surface on the top and
-    # sides. The bottom edge stays square, so the face comes right down to the desk.
-    face = extrude(_rect_at(ox0, ox1, fy0, oy1, z_back), z_front - ch - z_back)
-    face += loft([_rect_at(ox0, ox1, fy0, oy1, z_front - ch),
-                  _rect_at(ox0 + ch, ox1 - ch, fy0, oy1 - ch, z_front)])
-    # Opening with a 45° bevel opening out towards the viewer.
+    # Face: a slab at the outer-edge thickness, then a sloped cut from a FRAME_RIM flat round the outside down to
+    # FRAME_FACE_T_INNER at the opening, on every side (COM-722).
+    face = extrude(_rect_at(ox0, ox1, fy0, oy1, z_back), z_front - z_back)
     face -= extrude(_rect_at(px0, px1, py0, py1, z_back - 1), z_front - z_back + 2)
-    face -= loft([_rect_at(px0, px1, py0, py1, z_front - bev),
-                  _rect_at(px0 - bev - 0.01, px1 + bev + 0.01, py0 - bev - 0.01, py1 + bev + 0.01, z_front + 0.01)])
+    slope = loft([_rect_at(px0, px1, py0, py1, z_inner),
+                  _rect_at(ox0 + rim, ox1 - rim, y_desk + rim, oy1 - rim, z_front)])
+    face -= slope + extrude(_rect_at(ox0 + rim, ox1 - rim, y_desk + rim, oy1 - rim, z_front), 1)
 
     # Side and top walls from the face back to the plate's back face; no bottom wall (COM-431).
     w = p.FRAME_WALL
@@ -62,7 +64,7 @@ def build_frame() -> Part:
 
 
 def frame_print_pose(frame: Part) -> Part:
-    """Face down on the bed: bevel and outer chamfer are 45° overhangs, no supports."""
-    flipped = Rot(X=180) * frame
-    bb = flipped.bounding_box()
-    return Pos(0, 0, -bb.min.Z) * flipped
+    """Face up, standing on the walls' back edges (COM-722): the sloped face prints as a clean top surface; the face's
+    back and the bosses need supports, all inside where they don't show."""
+    bb = frame.bounding_box()
+    return Pos(0, 0, -bb.min.Z) * frame

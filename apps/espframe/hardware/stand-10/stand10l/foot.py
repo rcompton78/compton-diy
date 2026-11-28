@@ -1,7 +1,7 @@
-"""Landscape stand (COM-684). Foot: a body wholly behind the plate (no shelf under the glass: the cable comes down
-behind the plate, not under it) with the dovetail post on the right, the cable dropping straight into the open tray on the left,
-through a notch in the lid's front edge, for a free cable coil, the panel jack behind a thin web in the rear wall, and the click-in
-tray lid. The frame stands on the desk; the foot only holds the lean."""
+"""Landscape stand (COM-684). Foot: a body wholly behind the plate (no shelf under the glass) with the dovetail post on
+the right, an open-topped slot through the front zone at the left end where the cable comes in under the plate's
+bottom-left corner (COM-722), an open tray where it runs along the floor to the panel jack behind a thin web in the
+middle of the rear wall, and the click-in tray lid. The frame stands on the desk; the foot only holds the lean."""
 
 from dataclasses import dataclass
 
@@ -47,6 +47,10 @@ def build_foot() -> Part:
     rabbet = box(L.in_x0 - p.LID_RABBET, L.in_x1 + p.LID_RABBET, L.front_zone_end - p.LID_RABBET,
                  p.FOOT_D - p.WALL + p.LID_RABBET, L.z_cavity_top, L.z_deck + 1)
     foot -= tray + rabbet
+    # Cable slot through the front zone at the left end, open at the top so the lead drops in as the plate slides down
+    # onto the rail, from the foot's front face back into the tray, its floor level with the tray's.
+    sx0, sx1 = cable_slot_x()
+    foot -= box(sx0, sx1, -60, L.front_zone_end + 1, p.FLOOR, L.z_deck + 1)
     # V-grooves in the rabbet's front and rear walls for the lid's detent ridges.
     for x0, x1, y_edge, out in lid_detents():
         g = p.LID_DETENT_GROOVE_CLEAR
@@ -121,16 +125,10 @@ def lid_outline():
             L.front_zone_end - p.LID_RABBET + c, p.FOOT_D - p.WALL + p.LID_RABBET - c)
 
 
-def lid_notch():
-    """(x0, x1, y1) of the lid's cable notch, open to its front edge: every cable point within the lid's thickness
-    (plus the cable radius), with LID_NOTCH_CLEAR round it. The plug passes the open tray with the lid off."""
-    from .cable import build_path
-    L = layout()
-    r, c = p.CABLE_D / 2, p.LID_NOTCH_CLEAR
-    path = build_path()
-    pts = [v for v in path.points[: path.bend_end + 1]
-           if L.z_cavity_top - r <= v.Z <= L.z_deck + r]
-    return (min(v.X for v in pts) - r - c, max(v.X for v in pts) + r + c, max(v.Y for v in pts) + r + c)
+def cable_slot_x():
+    """(x0, x1) of the foot's front cable slot: CABLE_SLOT_W wide from the tray's inner left wall, so the plug end fits."""
+    x0 = layout().in_x0
+    return x0, max(x0 + p.CABLE_SLOT_W, p.CABLE_X + p.CABLE_D / 2 + p.CABLE_SLOT_CLEAR)
 
 
 def lift_slot_x():
@@ -167,9 +165,6 @@ def build_lid() -> Part:
     lid = box(x0, x1, y0, y1, L.z_cavity_top, L.z_deck)
     for a, b, y_edge, out in lid_detents():
         lid += _detent_prism(a, b, y_edge, out, p.LID_DETENT_H)
-    # Cable notch in the front edge, where the cable drops into the tray behind the plate.
-    nx0, nx1, ny1 = lid_notch()
-    lid -= box(nx0, nx1, y0 - 1, ny1, L.z_cavity_top - 1, L.z_deck + 1)
     # Lift slot so it can be prised out.
     sx0, sx1 = lift_slot_x()
     lid -= box(sx0, sx1, L.front_zone_end + 1, L.front_zone_end + 5, L.z_cavity_top - 1, L.z_deck + 1)

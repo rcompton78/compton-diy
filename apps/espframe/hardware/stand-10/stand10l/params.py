@@ -14,10 +14,11 @@ Coordinate frames, as the portrait stand's:
   from its bottom edge; z = -depth, so the glass front is z = 0.
 * World frame (foot): X = across, Y = horizontal depth from the glass's bottom-front edge towards the rear, Z = up.
 
-What changes from the portrait stand: the straight plug now points sideways (−x) out of the port, so the cable takes one
-R18 bend rearwards, through a notch in the plate's left edge, then a second R18 bend down behind the plate, straight
-into the open tray through a notch in the lid's front edge, and on to the coil and the rear jack. The foot sits wholly
-behind the plate (no shelf, deck slot or tunnel), and the dovetail moves to the right of the rear box, below the antenna
+What changes from the portrait stand: the straight plug now points sideways (−x) out of the port, so the cable bends
+down off it and runs down the left wall inside the frame, between the shell's back and the plate (COM-722). At the
+bottom an R18 bend turns it rearwards through a notch in the plate's bottom-left corner and into an open-topped slot
+in the foot's front zone, and it runs along the tray floor to the jack in the middle of the rear wall. The foot sits
+wholly behind the plate (no shelf or tunnel), and the dovetail moves to the right of the rear box, below the antenna
 corner.
 """
 
@@ -56,21 +57,20 @@ PORT_MOUTH_X = BOX_X[0]                           # 54
 PORT_Y = SHELL_H - P.PORT_X                       # 58.7 up from the shell bottom
 # PORT_DEPTH (11.8) is the portrait's.
 
-# --- Cable path behind the board: plug -> R bend rearwards -> plate notch -> R bend down -> lid notch -> tray -------
+CABLE_D = 6.0                                     # MEASURED (COM-722): the real lead (the portrait's 4.5 is an EST)
+
+# --- Cable path (COM-722): plug -> R bend down -> along the left wall inside the frame -> R bend rearwards under the
+# plate's bottom-left corner -> slot in the foot's front zone -> tray floor -> R bend right -> R bend rearwards -> jack.
 PLUG_END_X = PORT_MOUTH_X - PLUG_OUT              # 26.5: the plug's cable end
-CABLE_X = PLUG_END_X - BEND_R                     # 8.5: the cable's line after the first bend
-CABLE_DEPTH = PORT_DEPTH + 2 * BEND_R             # 47.8: its depth behind the glass after the second bend
-CABLE_DROP_Y = PORT_Y - BEND_R                    # 40.7: where it starts straight down the screen
-CABLE_NOTCH = (CABLE_X + CABLE_D / 2 + 2.25, 8.0)  # DESIGN: notch open to the plate's left edge (reach in x, height):
-                                                  #   the cable slides in sideways before the frame closes it
-# The drop lands over the tray itself (it's 47.8 behind the glass, against the portrait's 11.8), so there's no deck slot
-# or tunnel: the cable drops through a notch in the lid's front edge, and the plug passes the open tray with the lid off.
-LID_NOTCH_CLEAR = 1.5                             # DESIGN: notch edge off the cable
-COIL_DIR = 1                                      # DESIGN: coil right of the cable (the left wall is beside it)
-COIL_Y = 73.0                                     # DESIGN: coil centre (world Y); its entry is the end of the floor bend
-COIL_LEN = 48.0                                   # DESIGN: shorter than portrait's 63: the path behind the plate is longer
-JACK_X = 14.0                                     # DESIGN: rear jack just right of the cable's line, its flange inside
-                                                  #   the side wall; the coil's first arc passes in front of its body
+CABLE_X = 4.0                                     # DESIGN: the cable's line down the left wall, between the shell's
+                                                  #   back and the plate: 4.7 in from the frame's inner wall, outside the
+                                                  #   bottom-left riser (x 15, Ø11) and under the frame's M3 bosses
+WALL_BEND_R = PLUG_END_X - CABLE_X                # 22.5: the bend down off the plug (≥ BEND_R)
+CABLE_SLOT_CLEAR = 1.5                            # DESIGN: plate notch edges off the cable
+CABLE_SLOT_W = PLUG_W + 2 * 1.0                   # DESIGN: the foot's front slot, 14.5: wide enough that the lead's
+                                                  #   USB-C plug end goes through it flat, 1 mm a side
+TURN_Y = 55.0                                     # DESIGN: world Y where the tray run turns right: far enough behind the
+                                                  #   tray's front wall (47) that the bend's inside clears the slot's corner
 JACK_Z = FLOOR + 1.0 + JACK_FLANGE_H / 2
 
 # --- Back-plate --------------------------------------------------------------------------------------------------------
@@ -90,7 +90,7 @@ DOVE_X = 209.0                                    # DESIGN
 SPINE_X = (DOVE_X - SPINE_W / 2, DOVE_X + SPINE_W / 2)
 
 # --- Foot ----------------------------------------------------------------------------------------------------------------
-FOOT_D = 132.0                                    # DESIGN: glass bottom-front edge to the rear wall; set by the coil and jack
+FOOT_D = 132.0                                    # DESIGN: glass bottom-front edge to the rear wall (kept from COM-684)
 FRONT_ZONE_D = 47.0                               # DESIGN (portrait): tray front wall, just behind the dovetail post
 LID_DETENT_N = 3                                  # DESIGN: a longer lid
 
@@ -101,6 +101,16 @@ FACE_L = OPEN_X[0] + FRAME_OUT
 FRAME_X = (-FRAME_OUT, OPEN_X[1] + FACE_L)
 FRAME_Y = (-FRAME_OUT, SHELL_H + FRAME_OUT)
 SCREEN_Z0 = SHELL_Z
-# Frame-to-plate M3s in the side walls: the right wall's upper one stays ANTENNA_KEEP off the window (y ≤ 111.7), and
-# both stay off the cable notch at y 54.7–62.7 on the left.
+# DESIGN (COM-722): the face slopes down from its outer edge to the picture, like a bought photo frame, at the same
+# border widths. FRAME_FACE_T is its thickness at the outer edge (a FRAME_RIM wide flat round the outside, which the
+# print stands on face-down), FRAME_FACE_T_INNER at the opening. The portrait's opening bevel and outer chamfer go.
+FRAME_FACE_T = 6.0
+FRAME_FACE_T_INNER = 2.0
+FRAME_RIM = 1.0
+# Frame-to-plate M3s in the side walls: the right wall's upper one stays ANTENNA_KEEP off the window (y ≤ 111.7). On
+# the left the cable runs under them, between the shell's back and the bosses' ends (COM-722).
 TAB_Y = (30.0, 105.0)                             # DESIGN
+
+# DESIGN (COM-722): the rear jack in the middle of the rear wall, on the frame's (and so the foot's) centre line. The
+# floor run turns rearwards into it in one R bend.
+JACK_X = sum(FRAME_X) / 2
