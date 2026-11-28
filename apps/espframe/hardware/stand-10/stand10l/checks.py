@@ -168,8 +168,9 @@ def run(parts: dict) -> list:
     add("Cable runs inside the frame and enters the foot", top <= layout().z_deck and slot_ok,
         f"down the left wall at x {min(q.X for q in wall):.1f}, {p.WALL_BEND_R:.1f} mm bend off the plug; through a "
         f"{nx - plate_outline()[0]:.1f} × {ny - plate_outline()[2]:.1f} mm notch in the plate's bottom-left corner into "
-        f"the foot's {sx1 - sx0:.1f} mm open-topped front slot; behind the plate it stays below {top:.1f} mm, under "
-        f"the {layout().z_deck:g} mm deck, so none shows")
+        f"the foot's {sx1 - sx0:.1f} mm open-topped front slot ({'the lead fits it' if slot_ok else 'the lead MISSES it'}); "
+        + (f"behind the plate it stays below {top:.1f} mm, under the {layout().z_deck:g} mm deck, so none shows" if behind
+           else "NO cable point reaches behind the plate"))
 
     # The notch runs out to the foot slot's width, past the bottom-left riser: the built plate must keep a solid wall
     # round every screw-head counterbore (the hole plug grips it), NOTCH_BORE_WALL thick through the plate.
