@@ -1,4 +1,4 @@
-"""Landscape stand (COM-684). Picture frame (D-sym), printed face-down in wood-look PLA.
+"""Landscape stand (COM-684). Picture frame (D-sym), printed face-up on its walls in wood-look PLA (COM-722).
 
 The outer edge sits tight to the shell (FRAME_OUT outside it on the left and top) and the face
 runs in over the whole black glass border to the picture, so only the picture shows, with a small
@@ -9,7 +9,7 @@ into inserts in wall bosses) and never touches the glass: felt on the back of th
 FELT_CLEAR off it.
 """
 
-from build123d import Align, Cylinder, Part, Plane, Pos, Rectangle, Rot, extrude, loft
+from build123d import Align, Cylinder, Part, Plane, Pos, Rectangle, extrude, loft
 
 from . import params as p
 from .frames import SCREEN_TO_WORLD, box, screen_box, screen_point

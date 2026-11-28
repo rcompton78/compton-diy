@@ -102,8 +102,8 @@ FRAME_X = (-FRAME_OUT, OPEN_X[1] + FACE_L)
 FRAME_Y = (-FRAME_OUT, SHELL_H + FRAME_OUT)
 SCREEN_Z0 = SHELL_Z
 # DESIGN (COM-722): the face slopes down from its outer edge to the picture, like a bought photo frame, at the same
-# border widths. FRAME_FACE_T is its thickness at the outer edge (a FRAME_RIM wide flat round the outside, which the
-# print stands on face-down), FRAME_FACE_T_INNER at the opening. The portrait's opening bevel and outer chamfer go.
+# border widths. FRAME_FACE_T is its thickness at the outer edge (a FRAME_RIM wide flat round the outside, for a crisp
+# edge), FRAME_FACE_T_INNER at the opening. The portrait's opening bevel and outer chamfer go.
 FRAME_FACE_T = 6.0
 FRAME_FACE_T_INNER = 2.0
 FRAME_RIM = 1.0

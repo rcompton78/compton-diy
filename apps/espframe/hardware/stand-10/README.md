@@ -163,7 +163,7 @@ It's a separate package, `stand10l`, beside the portrait's `stand10`. It takes e
 - **Frame.** 248.2 × 169.5 mm, within the P1S's 256 bed by 7.8 mm. Faces 15.1 mm at the sides and 13.6 at the top; the bottom runs down to the desk, a 19.1 mm border. The face slopes down from its outer edge to the picture like a bought photo frame (COM-722): 6 mm thick at the outside, with a 1 mm flat round it, and 2 mm at the opening (`FRAME_FACE_T`, `FRAME_FACE_T_INNER`). It prints face-up, standing on its walls, so the slope is a clean top surface; the portrait's flat face with its 45° opening bevel and outer chamfer printed face-down. The M3 bosses are in the side walls at 30 and 105 mm up, so the right-hand upper one stays clear of the antenna window and the cable runs under the left-hand ones.
 - **Cable: down the left wall, inside the frame (COM-722).** The straight plug now points sideways, left out of the box's end face. The lead:
   1. bends down off the plug (R22.5) and runs down the left wall, 4 mm in from the shell's left edge, in the gap between the board's back and the plate: outside the bottom-left riser and under the frame's M3 bosses;
-  2. near the bottom, an R18 bend turns it rearwards through a 15.2 × 10.8 mm notch in the plate's bottom-left corner, as wide as the foot's slot behind it, which the frame's left wall closes;
+  2. near the bottom, an R18 bend turns it rearwards through a 15.2 × 10.8 mm notch in the plate's bottom-left corner, as wide as the foot's slot behind it (it steps round the bottom-left riser, so that riser and its counterbore stay whole), which the frame's left wall closes;
   3. it drops into a 14.5 mm open-topped slot through the foot's front zone at the left end, wide enough that the USB-C plug end goes through it flat;
   4. along the tray floor, an R18 bend right, then an R18 bend rearwards into the jack in the middle of the rear wall.
 
@@ -207,10 +207,10 @@ As the portrait stand's, except the desk felt: 1 mm adhesive felt, ≈ 248 × 5 
 
 As the portrait stand's, with these differences. The portrait steps' mentions of the spine "at the USB-C end" and of the shelf slot don't apply: here the spine is at the right-hand end seen from the front, and there's no shelf.
 
-1. **Jack.** Lid off, fit the jack in the middle of the rear wall.
+1. **Jack and lead.** Lid off, fit the jack in the middle of the rear wall (its lead is fixed to it). Lay the lead along the tray floor and pass its USB-C plug end out through the slot at the foot's front-left; the slot is 14.5 mm wide so the plug goes through flat.
 2. **Plate.** Screw the plate to the board as in portrait (the nylon screw in the top-right hole seen from the front). Plug the straight plug into USB_UART: it points left. Bend the lead down along the left edge, outside the bottom-left riser, and out rearwards through the notch in the plate's bottom-left corner.
 3. **Frame.** Fix the frame with four M3 × 8 + washers as in portrait; the lead runs under its left bosses, and its left wall closes the notch.
-4. **Mount.** Lower the plate's groove onto the foot's rail, letting the lead drop into the slot at the foot's front-left. Run it along the tray floor and plug it into the jack; tuck the spare in the tray. Optionally fit the foot-lock M3 × 12 now, from inside the tray through the access bore, as in portrait. Then fit the lid, front edge first, then press the rear edge down until it clicks.
+4. **Mount.** Lower the plate's groove onto the foot's rail, letting the lead drop into the slot at the foot's front-left, and tuck the spare in the tray. Optionally fit the foot-lock M3 × 12 now, from inside the tray through the access bore, as in portrait. Then fit the lid, front edge first, then press the rear edge down until it clicks.
 5. **Rotation.** In the espframe settings, pick `0` or `180`, whichever shows the picture upright.
 
 ### Open items

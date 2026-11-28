@@ -27,20 +27,31 @@ def riser_stack(fit: bool = False) -> Part:
 
 
 def cable_notch():
-    """(x1, y1) of the plate's bottom-left cable notch, open to the left and bottom edges: every cable point within
-    the plate's thickness (plus the cable radius), with CABLE_SLOT_CLEAR round it, and at least as wide as the foot's front slot, screen frame."""
-    from build123d import Pos as _Pos
-
+    """(x1, y1) of the plate's bottom-left cable notch, open to the left and bottom edges (screen frame): every cable
+    point within the plate's thickness (plus the cable radius), with CABLE_SLOT_CLEAR round it, and at least as wide
+    as the foot's front slot."""
     from .cable import build_path
     from .frames import SCREEN_TO_WORLD
     r, c = p.CABLE_D / 2, p.CABLE_SLOT_CLEAR
     to_screen = SCREEN_TO_WORLD.inverse()
     path = build_path()
-    local = [(to_screen * _Pos(v)).position for v in path.points[: path.bend_end + 1]]
+    local = [(to_screen * Pos(v)).position for v in path.points[: path.bend_end + 1]]
     pts = [q for q in local if p.D_PLATE_FRONT - r <= -q.Z <= p.D_PLATE_BACK + r]
     # As wide as the foot's front slot behind it at least, so the lead goes straight from the notch into the slot.
     from .foot import cable_slot_x
     return max(max(q.X for q in pts) + r + c, cable_slot_x()[1]), max(q.Y for q in pts) + r + c
+
+
+def notch_cut() -> Part:
+    """The bottom-left cable notch's cut (screen frame), less a RISER_D collar round any hole it reaches, so the
+    riser and its screw-head counterbore stay whole where the notch runs out to the foot slot's width."""
+    x0, _, y0, _ = plate_outline()
+    nx, ny = cable_notch()
+    cut = screen_box(x0 - 1, nx, y0 - 1, ny, p.D_PLATE_FRONT - 1, p.D_PLATE_BACK + 1)
+    for x, y in p.HOLES:
+        cut -= Pos(x, y, -p.D_PLATE_BACK - 2) * Cylinder(
+            p.RISER_D / 2, p.PLATE_T + 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return cut
 
 
 def plate_outline():
@@ -94,8 +105,7 @@ def build_plate(fit: bool = False) -> Part:
     # Cable notch in the bottom-left corner, open to the left and bottom edges: the lead comes down the left wall
     # between the shell and the plate, and its floor bend turns it rearwards through the plate here, into the foot's
     # front slot. Open to the edges so the plate goes on over the plugged-in lead.
-    nx, ny = cable_notch()
-    plate -= screen_box(x0 - 1, nx, y0 - 1, ny, p.D_PLATE_FRONT - 1, p.D_PLATE_BACK + 1)
+    plate -= notch_cut()
 
     # Optional foot-lock: M3 × 4 insert pressed in from the groove floor, through the spine.
     floor_d = p.D_PLATE_BACK - p.DOVE_DEPTH

@@ -2,14 +2,14 @@
 
 import math
 
-from build123d import Pos, Vertex
+from build123d import Align, Cylinder, Pos, Vertex
 
 from . import params as p
 from . import reference as ref
 from .cable import build_path
 from .foot import build_rail, cable_slot_x, layout, lid_detents, lift_slot_x, lock_floor_depth
 from .frames import SCREEN_TO_WORLD, box, screen_box, screen_point
-from .plate import cable_notch, frame_tab_spans, plate_outline
+from .plate import cable_notch, frame_tab_spans, notch_cut, plate_outline
 
 
 def _rect_dist(x, y, rx, ry):
@@ -164,6 +164,14 @@ def run(parts: dict) -> list:
         f"{nx - plate_outline()[0]:.1f} × {ny - plate_outline()[2]:.1f} mm notch in the plate's bottom-left corner into "
         f"the foot's {sx1 - sx0:.1f} mm open-topped front slot; behind the plate it stays below {top:.1f} mm, under "
         f"the {layout().z_deck:g} mm deck, so none shows")
+
+    # The notch runs out to the foot slot's width, past the bottom-left riser: it must leave the riser and its
+    # screw-head counterbore whole (the hole plug grips that bore's wall).
+    cut = notch_cut()
+    bites = [(x, y) for x, y in p.HOLES if (cut & (Pos(x, y, -p.D_PLATE_BACK - 1) * Cylinder(
+        p.RISER_D / 2 - 0.01, p.PLATE_T + p.RISER_H + 2, align=(Align.CENTER, Align.CENTER, Align.MIN)))).volume > 1e-3]
+    add("Cable notch leaves the risers whole", not bites,
+        f"the notch steps round a Ø{p.RISER_D:g} collar at each hole it reaches; risers cut: {bites or 'none'}")
 
     # Vents: every slot has free air behind it (the foot's deck behind the plate would seal a low one).
     sl, sw = p.VENT_SLOT
