@@ -103,36 +103,36 @@ def _render_all(plate, foot, lid, frame, printed, docs: Path):
     render(board + [(plate_w, PETG, 1.0), (plug_w, METAL, 1.0), (frame_w, WOOD, 0.45), (foot, FOOT, 0.4),
                     (felt_w, FELT, 1.0)],
            docs / "landscape-side.png", view=(0, 0),
-           title="Side: 15° lean, frame on the desk, foot behind, cable down behind the plate into the tray",
+           title="Side: 15° lean, frame on the desk, foot behind, cable down inside the frame into the foot",
            lines=cable)
     render(board + stand, docs / "landscape-assembly-rear.png", view=(22, 35),
-           title=f"{t}: rear three-quarter, cable through the plate's edge notch into the lid notch", lines=cable)
+           title=f"{t}: rear three-quarter, cable from the bottom-left corner into the foot", lines=cable)
     sheet = screen_box(-10, 260, -10, 200, p.D_PLATE_FRONT, p.D_PLATE_BACK + 0.01)
     render(board + [(W(plate - sheet), PETG, 1.0), (frame_w, WOOD, 1.0), (foot, FOOT, 1.0),
                     (plug_w, METAL, 1.0), (jack, METAL, 1.0)],
            docs / "landscape-assembly-rear-open.png", view=(28, 50),
            title="Rear, plate sheet and lid hidden: risers, spine, rear box, plug, cable, jack", lines=cable)
     clip = box(p.FRAME_X[0] - 1, 70, -30, p.FOOT_D + 5, -1, 90)
-    render([(s & clip, c, a) for s, c, a in ((shell_w, GLASS, 1.0), (box_w, BOX, 1.0), (plate_w, PETG, 1.0),
+    render([(s & clip, c, a) for s, c, a in ((shell_w, GLASS, 1.0), (box_w, BOX, 1.0), (W(plate - sheet), PETG, 1.0),
                                               (frame_w, WOOD, 1.0), (foot, FOOT, 1.0), (lid, FOOT, 1.0),
                                               (plug_w, METAL, 1.0))],
            docs / "landscape-cable.png", view=(30, 120),
-           title="Left end from behind: plug, R18 bend through the plate notch, R18 down into the lid notch",
+           title="Left end from behind, plate sheet hidden: plug, bend down the wall, R18 through the corner notch into the foot",
            lines=cable, size=(8, 6))
     render([(ref.shell(), GLASS, 1.0), (frame, WOOD, 1.0)], docs / "landscape-frame-front.png", view=(90, -90),
            title="Landscape picture frame (wood-look), square to the face")
     render([(printed["frame"], WOOD, 1.0)], docs / "landscape-frame.png", view=(35, -60),
-           title="Landscape frame print pose: face down, bosses and walls up")
+           title="Landscape frame print pose: face up on the walls' back edges (supports inside)")
     L = layout()
     zcut = (p.FLOOR + L.z_cavity_top) / 2
     cut = foot & box(L.x0 - 1, L.x1 + 1, -20, p.FOOT_D + 5, -1, zcut)
     render([(cut, FOOT, 1.0), (jack, METAL, 1.0)], docs / "landscape-foot-plan.png", view=(90, -90),
-           title=f"Landscape foot section at Z = {zcut:.0f} mm: tray, cable coil, jack", lines=cable, zshade=True)
+           title=f"Landscape foot section at Z = {zcut:.0f} mm: tray, cable, jack", lines=cable, zshade=True)
     render([(foot, FOOT, 1.0)], docs / "landscape-foot.png", view=(28, -50), title="Landscape foot (print upright, as shown)")
     render([(printed["plate"], PETG, 1.0)], docs / "landscape-plate.png", view=(55, -60),
            title="Landscape back-plate (print pose: back face down, risers and spine up)")
     render([(printed["lid"], FOOT, 1.0)], docs / "landscape-lid.png", view=(50, -60),
-           title="Landscape tray lid: cable notch front-left, lift slot front-right")
+           title="Landscape tray lid: lift slot front-right")
 
 
 if __name__ == "__main__":

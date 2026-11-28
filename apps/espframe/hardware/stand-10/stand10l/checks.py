@@ -2,14 +2,14 @@
 
 import math
 
-from build123d import Pos, Vertex
+from build123d import Align, Cylinder, Pos, Vertex
 
 from . import params as p
 from . import reference as ref
 from .cable import build_path
-from .foot import build_rail, layout, lid_detents, lid_notch, lift_slot_x, lock_floor_depth
+from .foot import build_rail, cable_slot_x, layout, lid_detents, lift_slot_x, lock_floor_depth
 from .frames import SCREEN_TO_WORLD, box, screen_box, screen_point
-from .plate import frame_tab_spans, plate_outline
+from .plate import cable_notch, frame_tab_spans, plate_outline
 
 
 def _rect_dist(x, y, rx, ry):
@@ -17,6 +17,9 @@ def _rect_dist(x, y, rx, ry):
     dx = max(rx[0] - x, 0.0, x - rx[1])
     dy = max(ry[0] - y, 0.0, y - ry[1])
     return math.hypot(dx, dy)
+
+
+NOTCH_BORE_WALL = 1.2   # wall checked round each counterbore
 
 
 def tip_over(foot, lid, plate_w, frame_w):
@@ -132,10 +135,12 @@ def run(parts: dict) -> list:
     # 6. Cable path.
     path = build_path()
     r = p.CABLE_D / 2
+    board_w = SCREEN_TO_WORLD * board
     worst, worst_at = math.inf, None
     for v in path.points[:-3]:   # last points sit inside the jack body by design
         vx = Vertex(v.X, v.Y, v.Z)
-        d = min(foot.distance_to(vx), plate_w.distance_to(vx), lid.distance_to(vx), frame_w.distance_to(vx))
+        d = min(foot.distance_to(vx), plate_w.distance_to(vx), lid.distance_to(vx), frame_w.distance_to(vx),
+                board_w.distance_to(vx))
         if d < worst:
             worst, worst_at = d, (round(v.X, 1), round(v.Y, 1), round(v.Z, 1))
     add("Cable bend radius", path.min_radius >= p.BEND_R - 0.05,
@@ -143,24 +148,44 @@ def run(parts: dict) -> list:
     add("Cable length", path.length <= p.CABLE_LEN,
         f"path {path.length:.0f} mm of {p.CABLE_LEN:.0f}; {p.CABLE_LEN - path.length:.0f} mm slack to tuck in the tray")
     add("Cable clearance", worst >= r - 0.3,
-        f"closest approach {worst:.2f} mm from centreline (cable radius {r:.2f}) at {worst_at}")
+        f"closest approach {worst:.2f} mm from centreline (cable radius {r:.2f}) at {worst_at}, to the foot, plate "
+        f"(risers included), lid, frame (M3 bosses included) and board")
     low = min(v.Z for v in path.points[: path.bend_end + 1]) - r
     add("Floor bend fits above the tray floor", path.drop >= 0 and low >= p.FLOOR - 1e-6,
-        f"{path.drop:.1f} mm of straight drop to spare behind the plate before the R{p.BEND_R:.0f} bend onto the tray "
-        f"floor (≈{path.drop * p.C:.1f} mm vertical)")
-    # Through the plate: the first bend crosses the plate's depth inside the edge notch.
-    nx, nh = p.CABLE_NOTCH
+        f"{path.drop:.1f} mm of straight run down the wall to spare before the R{p.BEND_R:.0f} bend onto the floor")
+    # Down the left wall inside the frame, then out through the plate's bottom-left notch into the foot's front slot:
+    # no cable shows behind the plate above the foot's deck.
     to_screen = SCREEN_TO_WORLD.inverse()
-    local = [(to_screen * Pos(q)).position for q in path.points[: path.behind + 1]]
-    cx = [q.X for q in local if q.Z <= -p.D_PLATE_FRONT + r]
-    in_notch = bool(cx) and min(cx) - r >= plate_outline()[0] - 0.01 and max(cx) + r <= nx - 1.0
-    exposed = [q for q in path.points[path.behind: path.bend_end + 1] if q.Z > layout().z_deck]
-    ex_len = sum((exposed[i + 1] - exposed[i]).length for i in range(len(exposed) - 1))
-    cx_desc = f"crosses the plate at x {min(cx):.1f}–{max(cx):.1f}" if cx else "NEVER crosses the plate"
-    add("Cable passes the plate's edge notch", in_notch and r * 2 + 2 * 1.0 <= nh,
-        f"{cx_desc} (cable Ø{p.CABLE_D:g}) inside the {nx:.1f} × {nh:g} mm notch "
-        f"open to the left edge; it slides in sideways before the frame goes on. {ex_len:.0f} mm of cable then shows "
-        f"behind the plate at the left end, at most {p.CABLE_DEPTH - p.D_PLATE_BACK:.1f} mm behind it, down to the lid")
+    local = [(to_screen * Pos(q)).position for q in path.points[: path.bend_end + 1]]
+    wall = [q for q in local if -q.Z <= p.D_PLATE_FRONT - r]
+    behind = [v for v, q in zip(path.points, local) if -q.Z > p.D_PLATE_BACK]
+    top = max((v.Z for v in behind), default=math.inf) + r     # nothing behind the plate: it never reaches the foot
+    nx, ny = cable_notch()
+    sx0, sx1 = cable_slot_x()
+    # Where it crosses the foot's front zone the lead must lie inside the slot's width.
+    in_slot = [v for v in path.points if v.Y < layout().front_zone_end and v.Z < layout().z_deck]
+    slot_ok = bool(in_slot) and min(v.X for v in in_slot) - r >= sx0 and max(v.X for v in in_slot) + r <= sx1
+    add("Cable runs inside the frame and enters the foot", top <= layout().z_deck and slot_ok,
+        f"down the left wall at x {min(q.X for q in wall):.1f}, {p.WALL_BEND_R:.1f} mm bend off the plug; through a "
+        f"{nx - plate_outline()[0]:.1f} × {ny - plate_outline()[2]:.1f} mm notch in the plate's bottom-left corner into "
+        f"the foot's {sx1 - sx0:.1f} mm open-topped front slot ({'the lead fits it' if slot_ok else 'the lead MISSES it'}); "
+        + (f"behind the plate it stays below {top:.1f} mm, under the {layout().z_deck:g} mm deck, so none shows" if behind
+           else "NO cable point reaches behind the plate"))
+
+    # The notch runs out to the foot slot's width, past the bottom-left riser: the built plate must keep a solid wall
+    # round every screw-head counterbore (the hole plug grips it), NOTCH_BORE_WALL thick through the plate.
+    rb = p.SCREW_HEAD_CB[0] / 2
+    bites = {}
+    for x, y in p.HOLES:
+        ring = Pos(x, y, -p.D_PLATE_BACK) * (
+            Cylinder(rb + NOTCH_BORE_WALL, p.PLATE_T, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            - Cylinder(rb + 0.01, p.PLATE_T, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+        missing = (ring - plate).volume
+        if missing > 1e-3:
+            bites[(x, y)] = round(missing, 2)
+    add("Cable notch leaves the counterbores whole", not bites,
+        f"{NOTCH_BORE_WALL:g} mm of plate round each Ø{p.SCREW_HEAD_CB[0]:g} counterbore, through the "
+        f"{p.PLATE_T:g} mm plate; missing mm³: {bites or 'none'}")
 
     # Vents: every slot has free air behind it (the foot's deck behind the plate would seal a low one).
     sl, sw = p.VENT_SLOT
@@ -189,14 +214,7 @@ def run(parts: dict) -> list:
         + ", ".join(f"{n} {m:.0f}" for m, _, _, n in masses)
         + f"; CG {cg_y:.1f} mm behind the glass bottom edge, {cg_z:.1f} mm up; sideways tip at {side:.0f}°")
 
-    # 8. The cable drops into the tray through the lid's front-edge notch; with the lid off the plug passes the open
-    # tray between its left wall and the dovetail post.
     L = layout()
-    nx0, nx1, ny1 = lid_notch()
-    lid_gap = min(lid.distance_to(Vertex(v.X, v.Y, v.Z)) for v in path.points[: path.bend_end + 1])
-    add("Cable drops through the lid notch", lid_gap >= r + 1.0,
-        f"notch {nx1 - nx0:.1f} mm wide at x {nx0:.1f}–{nx1:.1f}, open to the lid's front edge and reaching Y {ny1:.1f}; "
-        f"cable {lid_gap - r:.2f} mm off the lid (need ≥ 1); the plug goes in and out through the open tray, lid off")
 
     # 9. Lid detents (as the 7").
     snap = p.LID_DETENT_H - p.LID_CLEAR

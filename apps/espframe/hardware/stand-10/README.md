@@ -153,24 +153,24 @@ The first printed plate, screws tight, left 2.5 mm between the frame face's rear
 | ![Side](docs/landscape-side.png) | ![Rear three-quarter](docs/landscape-assembly-rear.png) |
 | ![Rear, plate sheet hidden](docs/landscape-assembly-rear-open.png) | ![Cable at the left end](docs/landscape-cable.png) |
 
-Overall 248 W × 139 D × 164 H mm. The same board, lean (15°), wood-look frame, back-plate, dovetail and Poyiccot cable and jack as the portrait stand, turned a quarter turn: pushing it back at the screen centre takes 9.55 N to tip it (target 4.5).
+Overall 248 W × 141 D × 165 H mm. The same board, lean (15°), wood-look frame, back-plate, dovetail and Poyiccot cable and jack as the portrait stand, turned a quarter turn: pushing it back at the screen centre takes 9.61 N to tip it (target 4.5).
 
 It's a separate package, `stand10l`, beside the portrait's `stand10`. It takes every measured value and fit from `stand10/params.py` and only sets the board's landscape pose and its own design choices in [`stand10l/params.py`](stand10l/params.py), so the portrait files are unchanged by it. The coupons (hole template, riser, plugs, receptacle, dovetail) are the portrait stand's: same board, same fits.
 
 ### How it differs from the portrait stand
 
 - **Pose.** The board is turned 90° clockwise from the portrait pose, seen from the front: the USB-C end of the rear box on the left, the LCD-FPC end on the right, and the C6 antenna window in the **top-right** corner, away from the desk and the foot. The nylon M2.5 goes in the top-right hole, the one inside the antenna window's footprint (top-left in portrait); every other screw and insert stays at least 15 mm away (23 mm, checked).
-- **Frame.** 248.2 × 169.0 mm printed face-down, within the P1S's 256 bed by 7.8 mm. Faces 15.1 mm at the sides and 13.6 at the top; the bottom runs down to the desk, an 18.5 mm border. The M3 bosses are in the side walls at 30 and 105 mm up, so the right-hand upper one stays clear of the antenna window and the left-hand ones clear of the cable notch.
-- **Cable: backwards through the plate.** The straight plug now points sideways, left out of the box's end face. Dropping it straight to the bottom edge, as in portrait, would bend it into the bottom-left riser, so instead:
-  1. one R18 bend turns it rearwards, 8.5 mm in from the shell's left edge;
-  2. it passes the plate in a 13 × 8 mm notch **open to the plate's left edge**, so it slides in sideways before the frame goes on (a closed hole would mean threading the jack end through it);
-  3. a second R18 bend turns it down, 19 mm behind the plate, and it drops through a notch in the tray lid's front-left corner;
-  4. an R18 bend onto the tray floor, one loose coil (shorter than portrait's, 48 mm long) and on to the jack in the rear wall, near the left end.
+- **Frame.** 248.2 × 169.5 mm, within the P1S's 256 bed by 7.8 mm. Faces 15.1 mm at the sides and 13.6 at the top; the bottom runs down to the desk, a 19.1 mm border. The face slopes down from its outer edge to the picture like a bought photo frame (COM-722): 6 mm thick at the outside, with a 1 mm flat round it, and 2 mm at the opening (`FRAME_FACE_T`, `FRAME_FACE_T_INNER`). It prints face-up, standing on its walls, so the slope is a clean top surface; the portrait's flat face with its 45° opening bevel and outer chamfer printed face-down. The M3 bosses are in the side walls at 30 and 105 mm up, so the right-hand upper one stays clear of the antenna window and the cable runs under the left-hand ones.
+- **Cable: down the left wall, inside the frame (COM-722).** The straight plug now points sideways, left out of the box's end face. The lead:
+  1. bends down off the plug (R22.5) and runs down the left wall, 4 mm in from the shell's left edge, in the gap between the board's back and the plate: outside the bottom-left riser and under the frame's M3 bosses;
+  2. near the bottom, an R18 bend turns it rearwards through a 15.2 × 10.8 mm notch in the plate's bottom-left corner, as wide as the foot's slot behind it (it steps round the bottom-left riser, so that riser and its counterbore stay whole), which the frame's left wall closes;
+  3. it drops into a 14.5 mm open-topped slot through the foot's front zone at the left end, wide enough that the USB-C plug end goes through it flat;
+  4. along the tray floor, an R18 bend right, then an R18 bend rearwards into the jack in the middle of the rear wall.
 
-  About 37 mm of cable shows behind the plate at the left end, between the notch and the lid. The path is 267 mm of the 300 mm cable.
+  No cable shows behind the plate: there it stays below 9.7 mm, under the 25 mm deck. The lead is 6 mm (measured; the portrait still uses its 4.5 mm estimate). The path is 242 mm of the 300 mm cable; the spare lies loose in the tray (too little for a coil).
 - **No shelf.** The foot sits wholly behind the plate: the cable comes down behind it, not under the glass, so there's no shelf, deck slot or tunnel. The plate comes down to 2.1 mm off the desk.
 - **Dovetail.** The rear box spans the middle of the plate, so the spine can't sit centred below it as it would on a wider plate: it's right of the box (x 197–221, the box ends at 192), under the antenna corner, with the portrait's groove, rail and optional foot lock (engagement 32.8 mm here, 30.8 in portrait).
-- **Foot.** As wide as the frame and on its centre line, 108 mm deep (132 from the glass's bottom-front edge to the rear wall). The coil and the jack set the depth; stability alone would allow much less.
+- **Foot.** As wide as the frame and on its centre line, 108 mm deep (132 from the glass's bottom-front edge to the rear wall). The depth is kept from COM-684 (when the coil set it); the cable and stability alone would now allow less.
 - **Vents.** Three rows of five slots along the long edge: two rows above the rear box, where heat rises out, and one low row for air in. The low row sits between the foot's deck, which would seal it, and the rear box's bottom edge, which would leave it opening only onto the 2 mm gap behind the box; there's room for one row there (checked: every slot has 5 mm of free air behind it).
 - **Rotation.** In the espframe settings, pick the landscape rotation, `0` or `180`, that shows the picture upright with the USB-C end on the left. Which of the two it is still has to be confirmed on the board (see Open items).
 
@@ -180,12 +180,12 @@ It's a separate package, `stand10l`, beside the portrait's `stand10`. It takes e
 
 | Check | Result |
 |---|---|
-| Cable passes the plate's edge notch | crosses the plate at x 8.5–9.7, inside the 13 × 8 mm notch; 37 mm of cable then shows behind the plate at the left end, at most 19.4 mm behind it |
-| Cable drops through the lid notch | a 7.5 mm wide notch (x 4.8–12.2) open to the lid's front edge and reaching 58.6 mm back; the cable stays 1.5 mm off the lid |
+| Cable runs inside the frame and enters the foot | down the left wall at x 4.0, R22.5 off the plug; through the 15.2 × 10.8 mm corner notch into the 14.5 mm front slot; behind the plate it stays below 9.7 mm, under the 25 mm deck |
+| Cable clearance | 3.0 mm from the centreline at its closest (cable radius 3.0, lying on the tray floor), to the foot, plate and risers, lid, frame and its M3 bosses, and the board |
 | Vents open to free air | 15 slots, each with 5 mm of air behind it; none over the rear box; the lowest slot edge is 3.6 mm above the foot's deck |
 | Plate clears the foot | foot face 0.2 mm behind the plate, only the rail in its groove |
-| Tip-over push at the screen centre | **9.55 N** (need ≥ 4.5), 870 g total; sideways tip at 61° |
-| Every part fits the P1S bed | frame 248.2 × 169.0 × 33.6, plate 243.6 × 156.6, foot 248.2 × 108.2, lid 244.9 × 85.3 |
+| Tip-over push at the screen centre | **9.61 N** (need ≥ 4.5), 874 g total; sideways tip at 61° |
+| Every part fits the P1S bed | frame 248.2 × 169.5 × 35.6, plate 243.6 × 156.6, foot 248.2 × 108.2, lid 244.9 × 85.3 |
 
 ### Parts to print
 
@@ -196,7 +196,7 @@ The portrait stand's coupons cover the landscape stand too. Settings as the port
 | `espframe-10in-landscape-stand-plate` | As exported: back face on the bed, risers and spine up | 4 walls, 40% infill, 0.2 mm layers |
 | `espframe-10in-landscape-stand-foot` | As exported: upright on its base | 4 walls, 25% infill, no supports |
 | `espframe-10in-landscape-stand-lid` | Flat | 3 walls |
-| `espframe-10in-landscape-stand-frame` | As exported: face down, walls and bosses up | Wood-look PLA, 3 walls, 20% infill |
+| `espframe-10in-landscape-stand-frame` | As exported: face up, standing on the walls' back edges | Wood-look PLA, 3 walls, 20% infill; supports (build plate and on model) under the back of the face and the bosses, all hidden inside |
 | `plugs` (portrait) | As the portrait's | Six crush-rib hole plugs, the same |
 
 ### Bill of materials
@@ -207,16 +207,15 @@ As the portrait stand's, except the desk felt: 1 mm adhesive felt, ≈ 248 × 5 
 
 As the portrait stand's, with these differences. The portrait steps' mentions of the spine "at the USB-C end" and of the shelf slot don't apply: here the spine is at the right-hand end seen from the front, and there's no shelf.
 
-1. **Jack and cable.** Lid off, fit the jack in the rear wall near the left end. Lay one loose coil in the tray, in front of the jack and running right from it, and bring the plug end up out of the open tray at the front-left.
-2. **Plate.** Screw the plate to the board as in portrait (the nylon screw in the top-right hole seen from the front). Plug the straight plug into USB_UART: it points left. Bend the lead rearwards and slide it into the notch in the plate's left edge, before the frame goes on.
-3. **Frame.** Fix the frame with four M3 × 8 + washers as in portrait; its left wall closes the notch.
-4. **Mount.** Lower the plate's groove onto the foot's rail. Let the lead drop into the tray's front-left corner. Optionally fit the foot-lock M3 × 12 now, from inside the tray through the access bore, as in portrait. Then fit the lid with its notch over the lead, front edge first, then press the rear edge down until it clicks.
+1. **Jack and lead.** Lid off, fit the jack in the middle of the rear wall (its lead is fixed to it). Lay the lead along the tray floor and pass its USB-C plug end out through the slot at the foot's front-left; the slot is 14.5 mm wide so the plug goes through flat.
+2. **Plate.** Screw the plate to the board as in portrait (the nylon screw in the top-right hole seen from the front). Plug the straight plug into USB_UART: it points left. Bend the lead down along the left edge, outside the bottom-left riser, and out rearwards through the notch in the plate's bottom-left corner.
+3. **Frame.** Fix the frame with four M3 × 8 + washers as in portrait; the lead runs under its left bosses, and its left wall closes the notch.
+4. **Mount.** Lower the plate's groove onto the foot's rail, letting the lead drop into the slot at the foot's front-left, and tuck the spare in the tray. Optionally fit the foot-lock M3 × 12 now, from inside the tray through the access bore, as in portrait. Then fit the lid, front edge first, then press the rear edge down until it clicks.
 5. **Rotation.** In the espframe settings, pick `0` or `180`, whichever shows the picture upright.
 
 ### Open items
 
 - **Rotation:** confirm whether `0` or `180` is upright with the USB-C end on the left, and put it in this README.
-- **Modelled coil overlaps itself:** the coil's closing arc crosses back over the floor bend while that bend is still about 2 mm off the tray floor, 3.0 mm apart centre to centre on a Ø4.5 cable. No check measures it yet. The printed parts don't depend on it (the tray is open and a real loose cable just stacks), but the render and the 267 mm path length show a coil that can't exist exactly as drawn. Fix: add a cable self-clearance check (for both stands) and either raise `COIL_Y` by about the coil radius, which deepens the foot about 18 mm, or start the coil's rise earlier.
-- **Cable behind the plate:** about 37 mm of cable shows at the left end. A printed hood over it is possible if it bothers you.
-- **Plug and cable:** the portrait's open item applies: the plug's length and the cable's diameter and bend radius are listing values. Here the first R18 bend is in the gap between the board and the plate, and the other two are behind the plate and in the tray, so a stiffer cable shows up as the lead pushing the lid, not as a forced bend at the port.
+- **Cable along the wall:** the lead's line down the wall (`CABLE_X`) is from a photo of the board in the frame, and the bend off the plug is R22.5 in the model. Test-fit the real lead before printing the frame; if it fights the riser or the bosses, move `CABLE_X`.
+- **Plug and cable:** the portrait's open item applies: the plug's length and the bend radius are listing values (the 6 mm cable is measured here). Here every bend is R18 or gentler and the lead lies loose in an open tray, so a stiffer cable shows up as the lead pushing on the lid, not as a forced bend at the port.
 - **Antenna:** the window is in the top-right corner here. Check Wi-Fi with the frame on; the antenna's size is still estimated.
