@@ -53,7 +53,6 @@ def floor_bend_start_y() -> float:
 
 def build_path() -> CablePath:
     R, Rw = p.BEND_R, p.WALL_BEND_R
-    r = p.CABLE_D / 2
     x, d0 = p.CABLE_X, p.PORT_DEPTH
     # Bend off the plug, in the screen plane at the port's depth: from heading −x to heading down, centre Rw below
     # the plug's end.

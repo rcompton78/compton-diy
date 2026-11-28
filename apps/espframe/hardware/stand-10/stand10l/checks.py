@@ -9,7 +9,7 @@ from . import reference as ref
 from .cable import build_path
 from .foot import build_rail, cable_slot_x, layout, lid_detents, lift_slot_x, lock_floor_depth
 from .frames import SCREEN_TO_WORLD, box, screen_box, screen_point
-from .plate import cable_notch, frame_tab_spans, notch_cut, plate_outline
+from .plate import cable_notch, frame_tab_spans, plate_outline
 
 
 def _rect_dist(x, y, rx, ry):
@@ -17,6 +17,9 @@ def _rect_dist(x, y, rx, ry):
     dx = max(rx[0] - x, 0.0, x - rx[1])
     dy = max(ry[0] - y, 0.0, y - ry[1])
     return math.hypot(dx, dy)
+
+
+NOTCH_BORE_WALL = 1.2   # wall checked round each counterbore
 
 
 def tip_over(foot, lid, plate_w, frame_w):
@@ -156,22 +159,32 @@ def run(parts: dict) -> list:
     local = [(to_screen * Pos(q)).position for q in path.points[: path.bend_end + 1]]
     wall = [q for q in local if -q.Z <= p.D_PLATE_FRONT - r]
     behind = [v for v, q in zip(path.points, local) if -q.Z > p.D_PLATE_BACK]
-    top = max(v.Z for v in behind) + r if behind else 0.0
+    top = max((v.Z for v in behind), default=math.inf) + r     # nothing behind the plate: it never reaches the foot
     nx, ny = cable_notch()
     sx0, sx1 = cable_slot_x()
-    add("Cable runs inside the frame and enters the foot", top <= layout().z_deck,
+    # Where it crosses the foot's front zone the lead must lie inside the slot's width.
+    in_slot = [v for v in path.points if v.Y < layout().front_zone_end and v.Z < layout().z_deck]
+    slot_ok = bool(in_slot) and min(v.X for v in in_slot) - r >= sx0 and max(v.X for v in in_slot) + r <= sx1
+    add("Cable runs inside the frame and enters the foot", top <= layout().z_deck and slot_ok,
         f"down the left wall at x {min(q.X for q in wall):.1f}, {p.WALL_BEND_R:.1f} mm bend off the plug; through a "
         f"{nx - plate_outline()[0]:.1f} × {ny - plate_outline()[2]:.1f} mm notch in the plate's bottom-left corner into "
         f"the foot's {sx1 - sx0:.1f} mm open-topped front slot; behind the plate it stays below {top:.1f} mm, under "
         f"the {layout().z_deck:g} mm deck, so none shows")
 
-    # The notch runs out to the foot slot's width, past the bottom-left riser: it must leave the riser and its
-    # screw-head counterbore whole (the hole plug grips that bore's wall).
-    cut = notch_cut()
-    bites = [(x, y) for x, y in p.HOLES if (cut & (Pos(x, y, -p.D_PLATE_BACK - 1) * Cylinder(
-        p.RISER_D / 2 - 0.01, p.PLATE_T + p.RISER_H + 2, align=(Align.CENTER, Align.CENTER, Align.MIN)))).volume > 1e-3]
-    add("Cable notch leaves the risers whole", not bites,
-        f"the notch steps round a Ø{p.RISER_D:g} collar at each hole it reaches; risers cut: {bites or 'none'}")
+    # The notch runs out to the foot slot's width, past the bottom-left riser: the built plate must keep a solid wall
+    # round every screw-head counterbore (the hole plug grips it), NOTCH_BORE_WALL thick through the plate.
+    rb = p.SCREW_HEAD_CB[0] / 2
+    bites = {}
+    for x, y in p.HOLES:
+        ring = Pos(x, y, -p.D_PLATE_BACK) * (
+            Cylinder(rb + NOTCH_BORE_WALL, p.PLATE_T, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            - Cylinder(rb + 0.01, p.PLATE_T, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+        missing = (ring - plate).volume
+        if missing > 1e-3:
+            bites[(x, y)] = round(missing, 2)
+    add("Cable notch leaves the counterbores whole", not bites,
+        f"{NOTCH_BORE_WALL:g} mm of plate round each Ø{p.SCREW_HEAD_CB[0]:g} counterbore, through the "
+        f"{p.PLATE_T:g} mm plate; missing mm³: {bites or 'none'}")
 
     # Vents: every slot has free air behind it (the foot's deck behind the plate would seal a low one).
     sl, sw = p.VENT_SLOT

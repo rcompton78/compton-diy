@@ -58,6 +58,10 @@ PORT_Y = SHELL_H - P.PORT_X                       # 58.7 up from the shell botto
 # PORT_DEPTH (11.8) is the portrait's.
 
 CABLE_D = 6.0                                     # MEASURED (COM-722): the real lead (the portrait's 4.5 is an EST)
+BEND_R = 18.0                                     # DESIGN (COM-722): kept at the portrait's R18, 3× the measured
+                                                  #   lead, not 4× (R24): R24 would push the wall run into the frame
+                                                  #   wall (CABLE_X ≈ 2.5, 0.2 mm off it). The lead is a soft one; the
+                                                  #   test print settles it. The bend off the plug is R22.5
 
 # --- Cable path (COM-722): plug -> R bend down -> along the left wall inside the frame -> R bend rearwards under the
 # plate's bottom-left corner -> slot in the foot's front zone -> tray floor -> R bend right -> R bend rearwards -> jack.

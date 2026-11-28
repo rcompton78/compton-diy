@@ -39,6 +39,8 @@ def cable_notch():
     pts = [q for q in local if p.D_PLATE_FRONT - r <= -q.Z <= p.D_PLATE_BACK + r]
     # As wide as the foot's front slot behind it at least, so the lead goes straight from the notch into the slot.
     from .foot import cable_slot_x
+    if not pts:
+        raise ValueError("cable path does not cross the plate: no points within its thickness")
     return max(max(q.X for q in pts) + r + c, cable_slot_x()[1]), max(q.Y for q in pts) + r + c
 
 
