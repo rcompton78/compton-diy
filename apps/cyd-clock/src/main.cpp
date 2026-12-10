@@ -17,6 +17,7 @@
 #include "OtaUpdateClient.h"
 #include "TimerWidget.h"
 #include "StopwatchWidget.h"
+#include "AdventAdminPage.h"
 #include "AdventCalendar.h"
 #include "AdventCalendarUi.h"
 #if defined(BOARD_FREENOVE_S3)
@@ -5597,6 +5598,7 @@ static const char CONFIG_ADMIN_HTML[] PROGMEM = R"html(<!DOCTYPE html>
 <h2>Admin</h2>
 <a class="nav" href="/config/admin/flashsale">Flash Sale API</a>
 <a class="nav" href="/config/admin/themeweek">Theme Week</a>
+<a class="nav" href="/config/admin/advent">Advent calendar</a>
 </body></html>
 )html";
 
@@ -6021,6 +6023,34 @@ static const char CONFIG_THEMEWEEK_HTML[] PROGMEM = R"html(<!DOCTYPE html>
 <button type="submit" style="width:100%">Reset Advent calendar</button>
 </form>
 <p class="dim" style="font-size:.82rem">Shuts every door; rewards already won are kept. Reset before Dec 1 if you opened doors while testing.</p>
+</body></html>
+)html";
+
+// The admin's read-only Advent calendar page (COM-804): every door's reward and state. The
+// table comes from advent::appendDoorTable() (AdventAdminPage.h).
+static const char CONFIG_ADVENT_HTML[] PROGMEM = R"html(<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cat Control Panel &middot; Advent calendar</title>
+<style>%%STYLE%%
+.dim{color:#888}
+.doors{width:100%;border-collapse:collapse;font-size:.9rem}
+.doors th{text-align:left;color:#aaa;font-weight:normal;border-bottom:1px solid #333;padding:6px}
+.doors td{border-bottom:1px solid #222;padding:8px 6px;vertical-align:top}
+.doors td:first-child,.doors td:last-child{white-space:nowrap}
+.doors .dim{font-size:.82rem}
+.doors .today td{background:#1d2a1d}
+.doors .opened{color:#4b6}
+.doors .ready{color:#fc4;font-weight:bold}
+</style>
+</head><body>
+<a class="back" href="/config/admin">&larr; Admin</a>
+<h2>Advent calendar</h2>
+<p>%%ADVENT_STATUS%%</p>
+<p>%%ADVENT_TODAY%%</p>
+%%DOORS%%
+<p class="dim" style="font-size:.82rem;margin-top:14px">The Preview day and Reset are on the <a href="/config/admin/themeweek" style="color:#8bf">Theme Week</a> page.</p>
 </body></html>
 )html";
 
@@ -7777,6 +7807,50 @@ static void handleConfigThemeWeekGet() {
     sendHtmlPage(page);
 }
 
+// advent::HtmlSink that appends to an Arduino String.
+static void appendToString(void* ctx, const char* text) {
+    *static_cast<String*>(ctx) += text;
+}
+
+/**
+ * GET /config/admin/advent (COM-804): the Advent calendar's status, which door is "today" (the
+ * Preview day while Christmas is in Preview, as on the clock) and a row per door. Read-only; a
+ * calendar not owned this year shows every door shut, since adventOpened still holds the last
+ * year's doors until the next purchase resets it.
+ */
+static void handleConfigAdventGet() {
+    const AppConfig& c = configMgr.config();
+    const bool owned = ownsAdventCalendar(), preview = isChristmasPreview();
+    const int mmdd = localTodayMmdd();
+    const int today = adventTodayDoor();
+    const int highlight = advent::highlightDoor(mmdd, preview, c.adventPreviewDay);
+
+    String page = loadPage(CONFIG_ADVENT_HTML);
+    page.replace("%%ADVENT_STATUS%%", adventStatusText());
+    String todayText;
+    if (preview) {
+        todayText = c.adventPreviewDay == 0
+            ? String("Christmas is in <strong>Preview</strong>, with every door ready to open.")
+            : "Christmas is in <strong>Preview</strong>, acting as <strong>Dec " + String(c.adventPreviewDay) + "</strong>.";
+    } else if (mmdd < 0) {
+        todayText = "The clock hasn't synced its time yet.";
+    } else if (highlight > 0) {
+        todayText = "Today is <strong>Dec " + String(highlight) + "</strong>.";
+    } else if (mmdd > 1200 && mmdd <= 1231) {
+        todayText = "Christmas is over; missed doors can still be opened until Dec 31.";
+    } else {
+        todayText = "Doors open from Dec 1.";
+    }
+    page.replace("%%ADVENT_TODAY%%", todayText);
+
+    String doors;
+    doors.reserve(4096);
+    advent::appendDoorTable(appendToString, &doors, owned ? c.adventOpened : 0, today, highlight,
+                            owned ? adventGiftLabel : nullptr);
+    page.replace("%%DOORS%%", doors);
+    sendHtmlPage(page);
+}
+
 static void handleConfigThemeWeekSetPost() {
     int32_t start = parseDateInput(wm.server->arg("start"));
     int32_t end   = parseDateInput(wm.server->arg("end"));
@@ -8638,6 +8712,7 @@ static void runWiFiManager(ConfigManager& cfg) {
         wm.server->on("/config/admin/themeweek/christmas", HTTP_POST, handleConfigThemeWeekChristmasPost);
         wm.server->on("/config/admin/themeweek/advent-day",   HTTP_POST, handleConfigAdventDayPost);
         wm.server->on("/config/admin/themeweek/advent-reset", HTTP_POST, handleConfigAdventResetPost);
+        wm.server->on("/config/admin/advent",                 HTTP_GET,  handleConfigAdventGet);
         wm.server->on("/save-config/setup",        HTTP_POST, handleSetupPost);
         wm.server->on("/save-config/cat",          HTTP_POST, handleConfigCatPost);
         wm.server->on("/save-config/city",         HTTP_POST, handleConfigCityPost);

@@ -5,6 +5,15 @@
   "tags": ["platform:esp32", "type:firmware"],
   "implicitDependencies": ["weather-client", "ota-update-client", "touch-driver"],
   "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "apps/cyd-clock/host-tests/run.sh",
+        "cwd": "."
+      },
+      "cache": true,
+      "inputs": ["{projectRoot}/src/**", "{projectRoot}/host-tests/**"]
+    },
     "build": {
       "executor": "nx:run-commands",
       "options": {
