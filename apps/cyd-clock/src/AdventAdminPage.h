@@ -42,8 +42,8 @@ int highlightDoor(int mmdd, bool preview, uint8_t previewDay);
 void appendDoorRow(HtmlSink sink, void* ctx, int day, uint32_t openedMask, int today, int highlight,
                    const char* giftLabel);
 
-// Appends the whole table, Dec 1 to Dec 25. `giftLabel` (may be nullptr) is asked only for opened
-// gift doors.
+// Appends the whole table, Dec 1 to Dec 25. `giftLabel` is asked only for opened gift doors. With
+// none (nullptr), an opened gift door says only that it's opened, not what it gave.
 void appendDoorTable(HtmlSink sink, void* ctx, uint32_t openedMask, int today, int highlight,
                      GiftLabelFn giftLabel);
 

@@ -50,7 +50,8 @@ int highlightDoor(int mmdd, bool preview, uint8_t previewDay) {
 }
 
 // The reward cell's contents for door `day` (1..DOOR_COUNT).
-static void appendReward(HtmlSink sink, void* ctx, int day, bool opened, const char* giftLabel) {
+// `knowsGift` is false when there's no way to tell what an opened gift door gave.
+static void appendReward(HtmlSink sink, void* ctx, int day, bool opened, bool knowsGift, const char* giftLabel) {
     const Door& door = DOORS[day - 1];
     switch (door.reward) {
         case Reward::Points:
@@ -61,6 +62,8 @@ static void appendReward(HtmlSink sink, void* ctx, int day, bool opened, const c
             sink(ctx, "Gift: ");
             if (!opened) {
                 sink(ctx, "a random store item");
+            } else if (!knowsGift) {
+                sink(ctx, "opened");
             } else if (giftLabel) {
                 appendEscaped(sink, ctx, giftLabel);
             } else {
@@ -94,8 +97,8 @@ static void appendReward(HtmlSink sink, void* ctx, int day, bool opened, const c
     }
 }
 
-void appendDoorRow(HtmlSink sink, void* ctx, int day, uint32_t openedMask, int today, int highlight,
-                   const char* giftLabel) {
+static void appendRow(HtmlSink sink, void* ctx, int day, uint32_t openedMask, int today, int highlight,
+                      bool knowsGift, const char* giftLabel) {
     if (day < 1 || day > DOOR_COUNT) return;
     DoorState state = doorState(openedMask, day, today);
     bool isToday = day == highlight;
@@ -104,12 +107,17 @@ void appendDoorRow(HtmlSink sink, void* ctx, int day, uint32_t openedMask, int t
     appendNumber(sink, ctx, (unsigned long)day);
     if (isToday) sink(ctx, "<div class='dim'>today</div>");
     sink(ctx, "</td><td>");
-    appendReward(sink, ctx, day, state == DoorState::Opened, giftLabel);
+    appendReward(sink, ctx, day, state == DoorState::Opened, knowsGift, giftLabel);
     switch (state) {
         case DoorState::Opened: sink(ctx, "</td><td class='opened'>Opened</td></tr>"); break;
         case DoorState::Ready:  sink(ctx, "</td><td class='ready'>Ready to open</td></tr>"); break;
         case DoorState::NotYet: sink(ctx, "</td><td class='dim'>Not yet</td></tr>"); break;
     }
+}
+
+void appendDoorRow(HtmlSink sink, void* ctx, int day, uint32_t openedMask, int today, int highlight,
+                   const char* giftLabel) {
+    appendRow(sink, ctx, day, openedMask, today, highlight, true, giftLabel);
 }
 
 void appendDoorTable(HtmlSink sink, void* ctx, uint32_t openedMask, int today, int highlight,
@@ -119,7 +127,7 @@ void appendDoorTable(HtmlSink sink, void* ctx, uint32_t openedMask, int today, i
         const Door& door = DOORS[day - 1];
         const char* label = nullptr;
         if (door.reward == Reward::Gift && giftLabel && isOpened(openedMask, day)) label = giftLabel(door.value);
-        appendDoorRow(sink, ctx, day, openedMask, today, highlight, label);
+        appendRow(sink, ctx, day, openedMask, today, highlight, giftLabel != nullptr, label);
     }
     sink(ctx, "</table>");
 }

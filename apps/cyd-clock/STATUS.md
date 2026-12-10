@@ -1331,8 +1331,8 @@ A read-only `/config/admin/advent` page, linked from `/config/admin`, that lists
 
 | Board | Before | After | Delta | % used |
 |---|---|---|---|---|
-| `cyd` | 1,231,293 B | 1,235,233 B | +3,940 B | 93.9% → 94.2% (~74KB left) |
-| `freenove-s3` | 1,184,933 B | 1,188,861 B | +3,928 B | 35.5% → 35.6% |
+| `cyd` | 1,231,293 B | 1,235,301 B | +4,008 B | 93.9% → 94.2% (~74KB left) |
+| `freenove-s3` | 1,184,933 B | 1,188,925 B | +3,992 B | 35.5% → 35.6% |
 
 ## Branch & Files
 

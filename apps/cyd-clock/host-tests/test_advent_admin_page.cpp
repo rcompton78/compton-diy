@@ -166,10 +166,11 @@ static void testTable() {
     // Exactly one highlighted row.
     CHECK(html.find("class='today'") == html.rfind("class='today'"));
 
-    // A null label callback is fine.
+    // With no label callback, an opened gift door doesn't claim the points fallback.
     std::string bare;
     appendDoorTable(appendTo, &bare, mask, 15, 0, nullptr);
-    CONTAINS(bare, "Gift: 50 points (nothing left to give)");
+    CONTAINS(bare, "Gift: opened");
+    LACKS(bare, "nothing left to give");
     LACKS(bare, "class='today'");
 }
 
