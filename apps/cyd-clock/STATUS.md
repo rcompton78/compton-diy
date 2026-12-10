@@ -1310,6 +1310,30 @@ A one-year legendary store item (350): one door a day from Dec 1 to 25, opened o
 | `cyd` | 1,218,257 B | 1,231,293 B | +13,036 B | 92.9% → 93.9% (~77KB left) |
 | `freenove-s3` | 1,171,709 B | 1,184,933 B | +13,224 B | 35.1% → 35.5% |
 
+## Advent Calendar Admin Page (COM-804, 2026-12-10)
+
+A read-only `/config/admin/advent` page, linked from `/config/admin`, that lists all 25 doors.
+
+- **Table**: one row per door with its date (today's highlighted), reward (points, gift, coupon,
+  the joke's question and answer, the ornament's name, or Christmas) and state (opened, ready to
+  open, not yet). An opened gift door names its item, or the 50-point fallback. Above it,
+  `adventStatusText()` and which day counts as today (the Preview day in Christmas Preview). A
+  calendar not owned this year shows every door shut, since `adventOpened` keeps last year's
+  doors until the next purchase. The Preview-day and Reset controls stay on the Theme Week page.
+- **Code**: `src/AdventAdminPage.h/.cpp` builds the rows from `advent::DOORS`, `JOKES` and the
+  new `ORNAMENT_NAMES`, with no Arduino types: HTML goes to an `HtmlSink` callback. `main.cpp`
+  only passes in the config state and `adventGiftLabel()`.
+- **Host tests**: `host-tests/` is cyd-clock's first host-side test suite, built with plain
+  `g++` by `host-tests/run.sh`, run as `pnpm nx run cyd-clock:test` and by `pr-build.yml`'s
+  `nx affected -t test` step. It covers every reward type, every state, the gift labels, the
+  highlight and Preview, and escaping.
+- **Flash** (`pio run` size report against master 6df8eb9):
+
+| Board | Before | After | Delta | % used |
+|---|---|---|---|---|
+| `cyd` | 1,231,293 B | 1,235,397 B | +4,104 B | 93.9% → 94.3% (~74KB left) |
+| `freenove-s3` | 1,184,933 B | 1,189,021 B | +4,088 B | 35.5% → 35.6% |
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`

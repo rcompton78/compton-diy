@@ -5,8 +5,8 @@
 // 25. This header is the calendar's pure logic: the fixed door schedule, the jokes and the
 // date math. It has no globals and touches neither the screen nor ConfigManager, so every
 // function takes what it needs (the local MMDD date, the opened-doors mask, the Preview
-// settings) as arguments. The on-device overlay lives in AdventCalendarUi.h; the store, admin
-// page and touch/loop glue live in main.cpp.
+// settings) as arguments. The on-device overlay lives in AdventCalendarUi.h, the admin page's
+// door table in AdventAdminPage.h; the store, admin handlers and touch/loop glue live in main.cpp.
 //
 // Rules (decided on the card):
 //   - On sale Nov 15 to Dec 24 (or any time in Christmas Preview), 350 points, one year only:
@@ -53,6 +53,9 @@ struct Joke {
 };
 extern const Joke JOKES[JOKE_COUNT];
 
+// Ornament k's name, lower case ("gold bell"), in the same order as drawAdventOrnament()'s art.
+extern const char* const ORNAMENT_NAMES[ORNAMENT_COUNT];
+
 // Whether the calendar is sold on this local date (MMDD; -1 = clock not synced yet). Ignores
 // Preview and ownership, which the caller adds.
 bool isSaleDate(int mmdd);
@@ -78,6 +81,13 @@ bool isOpened(uint32_t openedMask, int day);
 bool isOpenable(uint32_t openedMask, int day, int today);
 // Whether any door can be opened now (drives the room's pulsing gift icon). `today` = todayDoor().
 bool anyOpenable(uint32_t openedMask, int today);
+enum class DoorState : uint8_t {
+    Opened,  // already opened
+    Ready,   // can be opened now: today's door, or a missed earlier one
+    NotYet,  // a later door, or the calendar can't be opened at all (today = 0)
+};
+// Door `day`'s state for the opened-doors mask and `today` (todayDoor()).
+DoorState doorState(uint32_t openedMask, int day, int today);
 // How many doors are opened; mask bits beyond the DOOR_COUNT doors are ignored.
 int openedCount(uint32_t openedMask);
 // The door that holds ornament `k`, or 0 when `k` isn't an ornament (out of range).

@@ -37,6 +37,10 @@ constexpr Joke JOKES[JOKE_COUNT] = {
     {"What do snowmen\neat for breakfast?", "Frosted Flakes!"},
 };
 
+const char* const ORNAMENT_NAMES[ORNAMENT_COUNT] = {
+    "red ball", "gold bell", "candy cane", "blue ball", "snowflake", "gingerbread",
+};
+
 // The schedule agreed on the card: 10 points days worth 150 in all, 3 gifts, 2 coupons,
 // 3 jokes, 6 ornaments, and the Dec 25 door. Checked at compile time so an edit can't quietly
 // change the mix. Recursive so each stays a constant expression.
@@ -84,6 +88,11 @@ bool isOpened(uint32_t openedMask, int day) {
 
 bool isOpenable(uint32_t openedMask, int day, int today) {
     return day >= 1 && day <= DOOR_COUNT && day <= today && !isOpened(openedMask, day);
+}
+
+DoorState doorState(uint32_t openedMask, int day, int today) {
+    if (isOpened(openedMask, day)) return DoorState::Opened;
+    return isOpenable(openedMask, day, today) ? DoorState::Ready : DoorState::NotYet;
 }
 
 bool anyOpenable(uint32_t openedMask, int today) {
