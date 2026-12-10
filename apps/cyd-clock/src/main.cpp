@@ -7832,11 +7832,12 @@ static void handleConfigAdventGet() {
         todayText = c.adventPreviewDay == 0
             ? String("Christmas is in <strong>Preview</strong>, acting as every day at once.")
             : "Christmas is in <strong>Preview</strong>, acting as <strong>Dec " + String(c.adventPreviewDay) + "</strong>.";
+        if (!owned) todayText += " The calendar isn't owned this year, so no door can be opened.";
     } else if (mmdd < 0) {
         todayText = "The clock hasn't synced its time yet.";
     } else if (highlight > 0) {
         todayText = "Today is <strong>Dec " + String(highlight) + "</strong>.";
-    } else if (mmdd > 1200 && mmdd <= 1231) {
+    } else if (mmdd >= 1226 && mmdd <= 1231) {
         todayText = owned ? "Christmas is over; missed doors can still be opened until Dec 31."
                           : "Christmas is over.";
     } else {

@@ -38,7 +38,7 @@ static void appendEscaped(HtmlSink sink, void* ctx, const char* text) {
 }
 
 static void appendNumber(HtmlSink sink, void* ctx, unsigned long v) {
-    char buf[12];
+    char buf[24];  // enough for a 64-bit unsigned long (20 digits) plus the terminator
     snprintf(buf, sizeof(buf), "%lu", v);
     sink(ctx, buf);
 }

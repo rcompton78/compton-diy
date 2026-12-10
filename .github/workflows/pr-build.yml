@@ -53,6 +53,7 @@ jobs:
           python3 apps/espframe/scripts/check_timezones.py
 
       - name: Test affected projects (host-side)
+        timeout-minutes: 10
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm nx affected -t test --base=origin/"$BASE_REF" --head=HEAD

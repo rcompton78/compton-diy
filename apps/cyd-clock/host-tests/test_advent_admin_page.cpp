@@ -154,17 +154,20 @@ static void testTable() {
     size_t rows = 0;
     for (size_t pos = 0; (pos = html.find("<tr", pos)) != std::string::npos; pos++) rows++;
     CHECK(rows == 1 + DOOR_COUNT);
-    CHECK(html.find("<td>Dec 1<") < html.find("<td>Dec 2<"));
-    CHECK(html.find("<td>Dec 24<") < html.find("<td>Dec 25<"));
+    size_t dec1 = html.find("<td>Dec 1<"), dec2 = html.find("<td>Dec 2<");
+    size_t dec24 = html.find("<td>Dec 24<"), dec25 = html.find("<td>Dec 25<");
+    CHECK(dec1 != std::string::npos && dec2 != std::string::npos && dec1 < dec2);
+    CHECK(dec24 != std::string::npos && dec25 != std::string::npos && dec24 < dec25);
     CHECK(html.rfind("</table>") == html.size() - strlen("</table>"));
     // Only opened gift doors ask for a label.
     CHECK(giftCalls == 2);
     CONTAINS(html, "Gift: Stuffy - Bear");
     CONTAINS(html, "Gift: 50 points (nothing left to give)");
+    CHECK(gift2 > 0 && !isOpened(mask, gift2));
     LACKS(html, "Right Arm Slot");  // gift slot 2's door is still shut
-    (void)gift2;
     // Exactly one highlighted row.
-    CHECK(html.find("class='today'") == html.rfind("class='today'"));
+    size_t todayPos = html.find("class='today'");
+    CHECK(todayPos != std::string::npos && todayPos == html.rfind("class='today'"));
 
     // With no label callback, an opened gift door doesn't claim the points fallback.
     std::string bare;
