@@ -46,8 +46,9 @@ const char* const ORNAMENT_NAMES[ORNAMENT_COUNT] = {
 
 // The schedule agreed on the card: 7 points days worth 150 in all, 3 gifts, 2 coupons,
 // 6 jokes, 6 ornaments, and the Dec 25 door. (COM-809 turned points doors 14, 18 and 23 into
-// jokes and moved their 55 points onto doors 12, 16 and 21, so the total didn't change.) Checked at compile time so an edit can't quietly
-// change the mix. Recursive so each stays a constant expression.
+// jokes and moved their 55 points onto doors 12, 16 and 21, so the total didn't change.)
+// Checked at compile time so an edit can't quietly change the mix. Recursive so each stays a
+// constant expression.
 static constexpr int countReward(Reward r, int i = 0) {
     return i >= DOOR_COUNT ? 0 : (DOORS[i].reward == r ? 1 : 0) + countReward(r, i + 1);
 }

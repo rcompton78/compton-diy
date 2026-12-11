@@ -1296,11 +1296,12 @@ A one-year legendary store item (350): one door a day from Dec 1 to 25, opened o
   card; the fireworks close it. Missed doors can be caught up until Dec 31. The touch drivers
   repeat a held press every 350 ms, so the overlay ignores taps until the finger has been lifted
   for 500 ms after each screen change. It redraws itself when the day turns while it's open.
-- **Rewards** (`openAdventDoor()`): 10 points days (150 in all, no XP), 3 gifts (a random unowned
-  non-legendary item on sale now, not equipped; 50 points if none), 2 coupons, 3 jokes, 6
+- **Rewards** (`openAdventDoor()`): 7 points days (150 in all, no XP), 3 gifts (a random unowned
+  non-legendary item on sale now, not equipped; 50 points if none), 2 coupons, 6 jokes, 6
   ornaments (drawn on the Christmas Night tree at fixed spots clear of its bulbs), and on Dec 25
-  100 points plus a voucher. Coupons (half price, not with a flash sale) and vouchers (free) are
-  spent from any item row through `pay=coupon|voucher`; never combos or the calendar.
+  100 points plus a voucher (COM-809 changed 10 points days and 3 jokes to 7 and 6). Coupons
+  (half price, not with a flash sale) and vouchers (free) are spent from any item row through
+  `pay=coupon|voucher`; never combos or the calendar.
 - **Admin** (theme-week page): status, a Preview day (all doors, or act as Dec N), and Reset
   (with an optional ownership clear). In Christmas Preview, tapping an opened door replays it.
 - **Flash** (`pio run` size report against master 33b10fe):
