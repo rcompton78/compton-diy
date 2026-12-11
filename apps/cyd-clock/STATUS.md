@@ -1334,6 +1334,16 @@ A read-only `/config/admin/advent` page, linked from `/config/admin`, that lists
 | `cyd` | 1,231,293 B | 1,235,397 B | +4,104 B | 93.9% → 94.3% (~74KB left) |
 | `freenove-s3` | 1,184,933 B | 1,189,021 B | +4,088 B | 35.5% → 35.6% |
 
+## Advent Calendar: Three More Joke Days (COM-809, 2026-12-10)
+
+Points doors 14, 18 and 23 became jokes ("Santa Paws!", "A wrapper!", "He was picking his
+nose!"), and their 55 points moved onto doors 12, 16 and 21 (now 30, 30 and 50), so the calendar
+still gives 150 points. The mix is now 7 points days, 6 jokes, 3 gifts, 2 coupons, 6 ornaments
+and Dec 25; the `static_assert`s in `AdventCalendar.cpp` check it. Saved state is unaffected:
+`adventOpened` is a mask by door number and nothing stores a joke index. The new jokes' widest
+line is 130 px in font 2, inside the ~212 px card. Flash: `cyd` 1,235,573 B (94.3%),
+`freenove-s3` 1,189,197 B (35.6%), +176 B each.
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`
