@@ -1296,11 +1296,12 @@ A one-year legendary store item (350): one door a day from Dec 1 to 25, opened o
   card; the fireworks close it. Missed doors can be caught up until Dec 31. The touch drivers
   repeat a held press every 350 ms, so the overlay ignores taps until the finger has been lifted
   for 500 ms after each screen change. It redraws itself when the day turns while it's open.
-- **Rewards** (`openAdventDoor()`): 10 points days (150 in all, no XP), 3 gifts (a random unowned
-  non-legendary item on sale now, not equipped; 50 points if none), 2 coupons, 3 jokes, 6
+- **Rewards** (`openAdventDoor()`): 7 points days (150 in all, no XP), 3 gifts (a random unowned
+  non-legendary item on sale now, not equipped; 50 points if none), 2 coupons, 6 jokes, 6
   ornaments (drawn on the Christmas Night tree at fixed spots clear of its bulbs), and on Dec 25
-  100 points plus a voucher. Coupons (half price, not with a flash sale) and vouchers (free) are
-  spent from any item row through `pay=coupon|voucher`; never combos or the calendar.
+  100 points plus a voucher (COM-809 changed 10 points days and 3 jokes to 7 and 6). Coupons
+  (half price, not with a flash sale) and vouchers (free) are spent from any item row through
+  `pay=coupon|voucher`; never combos or the calendar.
 - **Admin** (theme-week page): status, a Preview day (all doors, or act as Dec N), and Reset
   (with an optional ownership clear). In Christmas Preview, tapping an opened door replays it.
 - **Flash** (`pio run` size report against master 33b10fe):
@@ -1333,6 +1334,16 @@ A read-only `/config/admin/advent` page, linked from `/config/admin`, that lists
 |---|---|---|---|---|
 | `cyd` | 1,231,293 B | 1,235,397 B | +4,104 B | 93.9% → 94.3% (~74KB left) |
 | `freenove-s3` | 1,184,933 B | 1,189,021 B | +4,088 B | 35.5% → 35.6% |
+
+## Advent Calendar: Three More Joke Days (COM-809, 2026-12-10)
+
+Points doors 14, 18 and 23 became jokes ("Santa Paws!", "A wrapper!", "He was picking his
+nose!"), and their 55 points moved onto doors 12, 16 and 21 (now 30, 30 and 50), so the calendar
+still gives 150 points. The mix is now 7 points days, 6 jokes, 3 gifts, 2 coupons, 6 ornaments
+and Dec 25; the `static_assert`s in `AdventCalendar.cpp` check it. Saved state is unaffected:
+`adventOpened` is a mask by door number and nothing stores a joke index. The new jokes' widest
+line is 130 px in font 2, inside the ~212 px card. Flash: `cyd` 1,235,573 B (94.3%),
+`freenove-s3` 1,189,197 B (35.6%), +176 B each.
 
 ## Branch & Files
 

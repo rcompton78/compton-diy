@@ -15,18 +15,18 @@ constexpr Door DOORS[DOOR_COUNT] = {
     {Reward::Ornament, 2},  //  9 candy cane
     {Reward::Coupon, 0},    // 10
     {Reward::Joke, 1},      // 11
-    {Reward::Points, 15},   // 12
+    {Reward::Points, 30},   // 12
     {Reward::Gift, 1},      // 13
-    {Reward::Points, 15},   // 14
+    {Reward::Joke, 3},      // 14
     {Reward::Ornament, 3},  // 15 blue ball
-    {Reward::Points, 15},   // 16
+    {Reward::Points, 30},   // 16
     {Reward::Coupon, 0},    // 17
-    {Reward::Points, 15},   // 18
+    {Reward::Joke, 4},      // 18
     {Reward::Ornament, 4},  // 19 snowflake
     {Reward::Gift, 2},      // 20
-    {Reward::Points, 25},   // 21
+    {Reward::Points, 50},   // 21
     {Reward::Joke, 2},      // 22
-    {Reward::Points, 25},   // 23
+    {Reward::Joke, 5},      // 23
     {Reward::Ornament, 5},  // 24 gingerbread
     {Reward::Christmas, 0}, // 25
 };
@@ -35,15 +35,20 @@ constexpr Joke JOKES[JOKE_COUNT] = {
     {"What do you call a\ncat on the beach\nat Christmas?", "Sandy Claws!"},
     {"What is a cat's\nfavourite carol?", "Deck the Halls\nwith Balls of Yarn!"},
     {"What do snowmen\neat for breakfast?", "Frosted Flakes!"},
+    {"What do you call\nSanta's cat?", "Santa Paws!"},
+    {"What do you call an\nelf who sings?", "A wrapper!"},
+    {"Why did the snowman\nlook in the bag\nof carrots?", "He was picking\nhis nose!"},
 };
 
 const char* const ORNAMENT_NAMES[ORNAMENT_COUNT] = {
     "red ball", "gold bell", "candy cane", "blue ball", "snowflake", "gingerbread",
 };
 
-// The schedule agreed on the card: 10 points days worth 150 in all, 3 gifts, 2 coupons,
-// 3 jokes, 6 ornaments, and the Dec 25 door. Checked at compile time so an edit can't quietly
-// change the mix. Recursive so each stays a constant expression.
+// The schedule agreed on the card: 7 points days worth 150 in all, 3 gifts, 2 coupons,
+// 6 jokes, 6 ornaments, and the Dec 25 door. (COM-809 turned points doors 14, 18 and 23 into
+// jokes and moved their 55 points onto doors 12, 16 and 21, so the total didn't change.)
+// Checked at compile time so an edit can't quietly change the mix. Recursive so each stays a
+// constant expression.
 static constexpr int countReward(Reward r, int i = 0) {
     return i >= DOOR_COUNT ? 0 : (DOORS[i].reward == r ? 1 : 0) + countReward(r, i + 1);
 }
@@ -58,11 +63,11 @@ static constexpr int countRewardValue(Reward r, int value, int i = 0) {
 static constexpr bool usesEachIndexOnce(Reward r, int count, int idx = 0) {
     return idx >= count ? true : countRewardValue(r, idx) == 1 && usesEachIndexOnce(r, count, idx + 1);
 }
-static_assert(countReward(Reward::Points) == 10, "10 points days");
+static_assert(countReward(Reward::Points) == 7, "7 points days");
 static_assert(sumPoints() == 150, "the points days add up to 150");
 static_assert(countReward(Reward::Gift) == GIFT_COUNT, "3 gift days");
 static_assert(countReward(Reward::Coupon) == 2, "2 coupon days");
-static_assert(countReward(Reward::Joke) == JOKE_COUNT, "3 joke days");
+static_assert(countReward(Reward::Joke) == JOKE_COUNT, "6 joke days");
 static_assert(countReward(Reward::Ornament) == ORNAMENT_COUNT, "6 ornament days");
 static_assert(DOORS[DOOR_COUNT - 1].reward == Reward::Christmas && countReward(Reward::Christmas) == 1,
               "only door 25 is the Christmas door");

@@ -18,7 +18,7 @@ namespace advent {
 static constexpr int DOOR_COUNT     = 25;
 static constexpr int GIFT_COUNT     = 3;
 static constexpr int ORNAMENT_COUNT = 6;
-static constexpr int JOKE_COUNT     = 3;
+static constexpr int JOKE_COUNT     = 6;
 
 // Sale window as MMDD, inclusive at both ends.
 static constexpr int SALE_START_MMDD = 1115;
