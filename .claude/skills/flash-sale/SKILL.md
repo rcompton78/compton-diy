@@ -26,7 +26,9 @@ Default to **prod** unless the user says "dev"/"local"/"test":
       Hostname med-tracker.richcompton.com
       User compton
   ```
-  It's a public host, so the same command works on and off the LAN.
+  It's a public host, so the same command works on and off the LAN. If ssh stops at "Host key
+  verification failed" (the host isn't in `known_hosts` yet), ask the user to connect once
+  interactively to accept its key; don't disable host key checking.
 - **Dev**: `docker exec -i cat-buddy-db psql -U postgres -d cat_buddy` run locally — only works if the dev container is up (`docker ps --format '{{.Names}}' | grep cat-buddy-db`; if not, tell the user to start it, e.g. via `nx start-infra cat-buddy` in the `compton-apps` repo — don't start it yourself unless asked)
 
 ## Valid item ids
