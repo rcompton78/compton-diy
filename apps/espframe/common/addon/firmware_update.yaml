@@ -116,16 +116,19 @@ script:
   # Runs from the OTA's on_begin, before it fetches the MD5 or opens the
   # firmware download. Each open photo download holds a TLS session and an
   # image decoder in internal RAM; with them open, the OTA's own TLS session
-  # can fail to allocate (mbedtls -0x7F00). Aborting them frees that memory
-  # without touching the decoded photos in PSRAM, so the screen keeps its
-  # photo. Must not delay: the OTA connects as soon as this returns.
+  # can fail to allocate (mbedtls -0x7F00). (The P4 builds keep mbedTLS in
+  # PSRAM since COM-858, but esp-aes's DMA buffers and the decoders are still
+  # internal.) Aborting them frees that memory without touching the decoded
+  # photos in PSRAM, so the screen keeps its photo. Must not delay: the OTA
+  # connects as soon as this returns. The heap figures logged are internal
+  # DMA-capable RAM, the pool TLS needs, as in IMMICH-DIAG's int_free.
   - id: firmware_update_pause_slideshow
     mode: restart
     then:
       - lambda: |-
           ESP_LOGI("firmware", "Pausing slideshow for firmware update (internal heap free %u, largest block %u)",
-                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
           id(firmware_update_in_progress) = true;
           id(delayed_prefetch_chain).stop();
           id(deferred_fetch_into_slot).stop();
@@ -146,8 +149,8 @@ script:
           id(immich_portrait_preload_left).abort_download();
           id(immich_portrait_preload_right).abort_download();
           ESP_LOGI("firmware", "Slideshow paused (internal heap free %u, largest block %u)",
-                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
   # Runs when the OTA fails (a successful one reboots). The aborted fetches
   # left slot and portrait state half set, so restart the slideshow the same
   # way a settings change does.
