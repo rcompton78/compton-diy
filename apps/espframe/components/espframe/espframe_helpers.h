@@ -187,6 +187,10 @@ inline bool prepare_deferred_slot_update(int slot, int active_slot, SlotFlags &f
   return true;
 }
 
+// Logs one IMMICH-DIAG warning with the slideshow pipeline state and memory:
+// heap/largest (8-bit capable, mostly PSRAM) and int_free/int_largest (internal
+// DMA-capable RAM, which TLS and esp-aes need). Rate-limited to one line per 5 s
+// through last_diag_ms.
 inline void log_immich_pipeline_diag(const char *reason, uint32_t now_ms, uint32_t &last_diag_ms,
     int active_slot, int target_slot, bool active_displayed, const SlotFlags &flags,
     const PortraitState &portrait, int nc_count, bool preload_nc_in_flight,
@@ -195,18 +199,23 @@ inline void log_immich_pipeline_diag(const char *reason, uint32_t now_ms, uint32
   if (last_diag_ms != 0 && (now_ms - last_diag_ms) < 5000) return;
   last_diag_ms = now_ms;
 
+  // heap/largest include PSRAM, which is almost never short. TLS and esp-aes's
+  // DMA buffers need internal DMA-capable RAM, which runs out first (COM-858).
   size_t free_heap = heap_caps_get_free_size(MALLOC_CAP_8BIT);
   size_t largest_heap = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  size_t internal_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+  size_t internal_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
   uint32_t cooldown_left = (retry_cooldown_until_ms != 0 && now_ms < retry_cooldown_until_ms)
                                ? (retry_cooldown_until_ms - now_ms)
                                : 0;
 
   ESP_LOGW("diag",
-           "IMMICH-DIAG %s heap=%u largest=%u active=%d target=%d displayed=%d "
+           "IMMICH-DIAG %s heap=%u largest=%u int_free=%u int_largest=%u active=%d target=%d displayed=%d "
            "slot_flight=%d%d%d nc=%d preload_nc=%d portrait_busy=%d left_req=%d "
            "left_ready=%d right_req=%d right_ready=%d companion=%d pair=%d "
            "preload_slot=%d preload_ready=%d/%d companion_slot=%d retries=%d/%d cooldown=%u",
-           reason, (unsigned) free_heap, (unsigned) largest_heap, active_slot, target_slot,
+           reason, (unsigned) free_heap, (unsigned) largest_heap,
+           (unsigned) internal_free, (unsigned) internal_largest, active_slot, target_slot,
            active_displayed, flags.fetch_in_flight[0], flags.fetch_in_flight[1],
            flags.fetch_in_flight[2], nc_count, preload_nc_in_flight, portrait.workflow_busy,
            portrait.left_requested, portrait.left_ready, portrait.right_requested,

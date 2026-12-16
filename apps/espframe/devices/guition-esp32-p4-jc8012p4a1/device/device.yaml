@@ -23,6 +23,13 @@ esp32:
       CONFIG_HTTPD_MAX_REQ_HDR_LEN: "8192"
       CONFIG_HTTPD_MAX_URI_LEN: "128"
       CONFIG_ESP_TASK_WDT_TIMEOUT_S: "30"
+      # mbedTLS allocates from PSRAM (COM-858). Display/LVGL setup leaves only
+      # ~70-100KB of DMA-capable internal RAM, and a TLS handshake in internal
+      # RAM took ~47KB of it. On v3 chips (one big internal region from boot)
+      # that ran it dry, so esp-aes couldn't get its DMA buffers and every
+      # HTTPS request failed; pre-v3 cleared it by ~50KB. esp-aes's own DMA
+      # buffers still come from internal RAM.
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: "y"
     advanced:
       enable_idf_experimental_features: true
 
