@@ -64,8 +64,11 @@ checks) is left for a person, in the PR's test plan.
 
 ## Open Code Review Gate
 
-- **Enabled:** no — replaced by the revbot GitHub App (self-hosted on the homelab)
+- **Enabled:** no
 
-## Bot Thread Resolution
+## PR Checks
 
-- **pr-revbot[bot]:** auto-resolves
+- **Wait limit:** 15
+- **Expected checks:** build
+- **Expected bots:** none
+- **Timeout outcome:** ready-to-merge
