@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "PlatformIO and ESPHome for the firmware apps, with their caches in the factory worker's own cache volume (COM-524's layout under COMPTON_DIY_CACHE). See .claude/workflow.config.md, Factory worker (COM-788).",
+  "env": {
+    "COMPTON_DIY_CACHE": "${FACTORY_CACHE}/compton-diy"
+  },
+  "path": ["${FACTORY_CACHE}/compton-diy/factory-venv/bin"],
+  "setup": [
+    "[ -x \"$COMPTON_DIY_CACHE/factory-venv/bin/python3\" ] || python3 -m venv --system-site-packages \"$COMPTON_DIY_CACHE/factory-venv\"",
+    "\"$COMPTON_DIY_CACHE/factory-venv/bin/python3\" -m platformio --version >/dev/null 2>&1 || \"$COMPTON_DIY_CACHE/factory-venv/bin/pip\" install --quiet platformio",
+    "user_site=$(python3 -m site --user-site) && mkdir -p \"$user_site\" && \"$COMPTON_DIY_CACHE/factory-venv/bin/python3\" -c 'import sysconfig; print(sysconfig.get_paths()[\"purelib\"])' > \"$user_site/compton-diy-factory-venv.pth\"",
+    "scripts/espframe-esphome.sh version"
+  ]
+}
