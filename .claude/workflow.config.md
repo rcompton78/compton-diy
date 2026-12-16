@@ -26,9 +26,41 @@
 
 ## Commands
 
-- **Lint:** `pnpm nx affected -t lint`
-- **Build:** `pnpm nx affected -t build`
-- **Test:** `pnpm nx affected -t test`
+- **Lint:** `pnpm nx affected -t lint` (no project has a `lint` target yet, so this passes doing nothing)
+- **Build:** `pnpm nx affected -t build --base=origin/master`
+- **Test:** `pnpm nx affected -t test --base=origin/master`
+
+Build and Test name `origin/master` because nx's `defaultBase` is the local `master`, which goes stale
+in a long-lived clone (a factory worker's, or a dev machine's), widening the affected set.
+
+## Factory worker
+
+The software factory works compton-diy cards (COM-788). Its worker image has none of the firmware
+tooling, so `.factory/worker.json` declares it and the worker sets it up from `master` at every
+start:
+
+- PlatformIO goes in a venv at `/cache/compton-diy/factory-venv`, and a `.pth` file in the `factory`
+  user's site folder lets the image's `python3` import it, since `scripts/pio.sh` runs
+  `python3 -m platformio` when the checkout has no `.venv` (a card's worktree never has one), and
+  the file's `path` folders come after the image's own.
+- `scripts/espframe-esphome.sh version` installs the pinned ESPHome into its shared venv the first
+  time (COM-492).
+- `COMPTON_DIY_CACHE=/cache/compton-diy` puts every PlatformIO and ESPHome cache (COM-524) in the
+  worker's cache volume, so they survive restarts and new images. The first firmware build on a new
+  worker still downloads its platform and toolchain once.
+
+So firmware cards build, with no hardware: anything needing a device (flash, monitor, on-device
+checks) is left for a person, in the PR's test plan.
+
+- **Host C++ tests need `g++`, which the image doesn't have yet.** `cyd-clock:test`
+  (`apps/cyd-clock/host-tests/run.sh`) and espframe's `test:helpers` fail with `g++: not found`
+  until COM-857 adds it to the worker image. Repo setup runs without root, so there's no workaround
+  here.
+- **No evidence step.** The repo's web UIs (espframe's web server, cyd-clock's config pages) are
+  served by the firmware on a device, not by a dev server the evidence step could record.
+- **Concurrent ESPHome compiles on a cold worker can race.** The shared ESPHome core's `penv` has
+  no lock (see CLAUDE.md's PlatformIO wrapper note), so the first compiles on a new worker are best
+  run one at a time.
 
 ## Open Code Review Gate
 
