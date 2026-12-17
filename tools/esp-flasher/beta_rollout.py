@@ -64,16 +64,22 @@ def log(msg):
 
 
 def http(method, url, timeout=HTTP_TIMEOUT):
+    """Send a GET, or a body-less POST (web_server actions), and return the response body."""
     req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 
 
 def get_json(url):
+    """GET `url` and parse its JSON body."""
     return json.loads(http("GET", url))
 
 
 def entity_url(host, domain, name, action=None, query=None):
+    """web_server URL for an entity by name, e.g. /text/Firmware%3A%20Manifest%20URL/set?value=...
+
+    `host` is a bare host[:port] (http is assumed) or a full http(s):// base URL.
+    """
     base = host if host.startswith(("http://", "https://")) else f"http://{host}"
     url = f"{base.rstrip('/')}/{domain}/{urllib.parse.quote(name, safe='')}"
     if action:
@@ -115,6 +121,7 @@ def expected_versions(dist_dir):
 
 
 def parse_devices(text):
+    """Validate BETA_DEVICES' JSON and default each entry's `name` to "device <n>"."""
     devices = json.loads(text or "[]")
     if not isinstance(devices, list):
         raise RolloutError("BETA_DEVICES must be a JSON list")
@@ -163,6 +170,7 @@ def roll_out(device, manifest_url, expected, timeouts, clock=time):
 
 
 def wait_for_pages(manifest_url, expected, timeouts, clock=time):
+    """Wait until Pages (through its CDN cache) serves `expected` at `manifest_url`."""
     def served():
         return get_json(manifest_url).get("version") == expected
     wait_for(f"Pages to serve {expected} at {manifest_url}", served,
@@ -170,6 +178,7 @@ def wait_for_pages(manifest_url, expected, timeouts, clock=time):
 
 
 def main(argv=None):
+    """CLI entry point; returns the process exit code (1 if any device failed)."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--devices", default=os.environ.get("BETA_DEVICES", ""),
                         help="JSON list of {host, manifest} (default: $BETA_DEVICES)")
