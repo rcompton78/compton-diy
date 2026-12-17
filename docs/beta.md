@@ -43,10 +43,11 @@ changes a stable manifest.
 | Flasher page | `https://rcompton78.github.io/compton-diy/` | `https://rcompton78.github.io/compton-diy/beta/` |
 | Manifests | `…/compton-diy/<app>/manifest*.json` | `…/compton-diy/beta/<app>/manifest*.json` |
 
-Both workflows assemble the full Pages site with `scripts/pages-assemble.sh`, from the
-last build of each channel that the runner keeps in `/hdd/compton-diy/pages/`. That's
-because a Pages deploy replaces the whole site. A beta run can't deploy until a master
-run has saved a stable copy, so after a fresh runner, run **CI** on `master` once.
+A Pages deploy replaces the whole site. So each workflow's build saves its channel's copy
+on the runner (`/hdd/compton-diy/pages/`, with `scripts/pages-assemble.sh save`), and each
+deploy publishes the latest saved stable and beta builds together. A beta run can't deploy
+until a master run has saved a stable copy, so after a fresh runner, run **CI** on
+`master` once.
 
 ## Test devices
 
