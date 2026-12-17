@@ -15,17 +15,23 @@
 # roll every stable device back to the older firmware.
 #
 # Usage:
-#   scripts/pages-assemble.sh save <stable|beta> <dist-dir>   # build job
-#   scripts/pages-assemble.sh site <out-dir>                  # deploy job
+#   scripts/pages-assemble.sh save <stable|beta> <dist-dir> [<commit>]  # build job
+#   scripts/pages-assemble.sh site <out-dir>                            # deploy job
 #
 # Saving beta fails while there's no saved stable copy (the runner has never
 # run release.yml since this script landed): deploying it would publish a site
 # with no stable manifests, and every device would lose its updates.
+#
+# Saving stable with <commit> (release.yml passes $GITHUB_SHA) records it, and
+# refuses a commit that isn't the saved one or a descendant of it: re-running an
+# old CI run would otherwise save its older build, and the next deploy (from
+# either workflow) would roll every stable device back. Run it from a checkout
+# that has master's history (release.yml checks out with fetch-depth 0).
 set -euo pipefail
 
 STATE="${PAGES_STATE_DIR:-/hdd/compton-diy/pages}"
 die() { echo "pages-assemble: $*" >&2; exit 1; }
-usage() { echo "usage: pages-assemble.sh save <stable|beta> <dist-dir> | site <out-dir>" >&2; exit 2; }
+usage() { echo "usage: pages-assemble.sh save <stable|beta> <dist-dir> [<commit>] | site <out-dir>" >&2; exit 2; }
 
 mkdir -p "$STATE"
 # One save or assembly at a time, so a copy is never read half-swapped.
@@ -36,12 +42,20 @@ case "${1:-}" in
 save)
     CHANNEL="${2:-}"
     DIST="${3:-}"
+    COMMIT="${4:-}"
     [ -n "$DIST" ] || usage
     case "$CHANNEL" in stable|beta) ;; *) usage ;; esac
     [ -f "$DIST/index.html" ] || die "$DIST/index.html missing; run generate_index.py first"
     [ ! -e "$DIST/beta" ] || die "$DIST/beta exists; it would clash with the beta channel's path"
     if [ "$CHANNEL" = beta ] && [ ! -f "$STATE/stable/index.html" ]; then
         die "no saved stable site in $STATE/stable. Run CI on master once (Actions > CI > Run workflow) so beta has a stable site to deploy beside."
+    fi
+    if [ -n "$COMMIT" ] && [ -f "$STATE/$CHANNEL.commit" ]; then
+        SAVED="$(cat "$STATE/$CHANNEL.commit")"
+        if [ "$SAVED" != "$COMMIT" ] && git cat-file -e "$SAVED^{commit}" 2>/dev/null \
+            && ! git merge-base --is-ancestor "$SAVED" "$COMMIT"; then
+            die "refusing to save $COMMIT's $CHANNEL build over $SAVED's: it isn't newer (a re-run of an old run?)"
+        fi
     fi
     # Swap the copy in whole, so an interrupted copy never leaves a half site.
     TMP="$(mktemp -d "$STATE/.$CHANNEL.XXXXXX")"
@@ -52,7 +66,10 @@ save)
     fi
     mv "$TMP" "$STATE/$CHANNEL"
     rm -rf "$STATE/$CHANNEL.old"
-    echo "==> Saved the $CHANNEL Pages build in $STATE/$CHANNEL"
+    if [ -n "$COMMIT" ]; then
+        echo "$COMMIT" > "$STATE/$CHANNEL.commit"
+    fi
+    echo "==> Saved the $CHANNEL Pages build in $STATE/$CHANNEL${COMMIT:+ ($COMMIT)}"
     ;;
 site)
     OUT="${2:-}"

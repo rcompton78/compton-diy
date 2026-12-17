@@ -70,10 +70,15 @@ a look at the screen, other apps' devices) is left for a person, in the PR's tes
 - **Pipeline:** `.github/workflows/beta.yml`, the **Beta** workflow (COM-866). It builds every
   firmware app like a release, publishes the build under `beta/` on Pages
   (`https://rcompton78.github.io/compton-diy/beta/`, with its own flasher page) and installs it on
-  the test devices in the `BETA_DEVICES` repo variable.
-- **What a green run proves:** every test device installed its beta manifest's version and came
-  back up reporting it. The `rollout` job's summary lists each device. Read it with
-  `gh run view <run-id>`; there's no need to reach the LAN.
+  the test devices in the `BETA_DEVICES` repo secret.
+- **What a green run proves:** every test device came back up reporting its beta manifest's
+  version. That proves the branch's firmware only for a device that installed something: a device
+  whose project the branch didn't change already runs that version, and with no devices set
+  nothing is checked. The `rollout` job's summary lists each device and says when nothing was
+  installed. Read it in the Actions tab or with `gh run view <run-id> --web` (`--log` for the job
+  log); there's no need to reach the LAN.
+- **The beta slot is per machine:** `/push-to-beta`'s lock doesn't see pushes from another machine
+  or a factory worker, so check for a Beta run in progress first.
 - **Which devices:** only espframe frames so far. A card for any other app still needs a person to
   flash and check it.
 - **Rebase on master first:** beta versions are computed against the last release, so the run warns

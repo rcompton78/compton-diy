@@ -11,6 +11,30 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT   = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 
 
+BETA_PAGE_MARK = "<!-- compton-diy beta channel -->"
+
+
+def mark_beta_app_page(path):
+    """Mark one app's flasher page (rendered by generate_release.py) as a beta build.
+
+    Someone can land on beta/<app>/ from a link without passing the beta index, so
+    each page gets "(beta)" in its title and its own banner linking to the stable
+    flasher. Idempotent: a page already marked is left alone.
+    """
+    with open(path) as f:
+        html = f.read()
+    if BETA_PAGE_MARK in html:
+        return
+    banner = (BETA_PAGE_MARK + '\n<p style="background:#3a2a00;border:1px solid #a07000;'
+              'color:#ffd27a;border-radius:8px;padding:12px 16px;margin:16px;font-size:0.9rem;'
+              'font-family:sans-serif">Beta build from a branch under test, not a release. '
+              'For released firmware, use the <a style="color:#ffd27a" href="../../">stable '
+              'flasher</a>.</p>')
+    html = html.replace("</title>", " (beta)</title>", 1).replace("<body>", "<body>\n" + banner, 1)
+    with open(path, "w") as f:
+        f.write(html)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", default="dev")
@@ -37,6 +61,10 @@ def main():
         d for d in os.listdir(dist_dir)
         if os.path.isfile(os.path.join(dist_dir, d, "manifest.json"))
     )
+
+    if beta:
+        for app in apps:
+            mark_beta_app_page(os.path.join(dist_dir, app, "index.html"))
 
     cards = ""
     for app in apps:

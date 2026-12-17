@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-resolve_versions.py — per-project release versions for release.yml (COM-428).
+resolve_versions.py — per-project release versions for release.yml (COM-428) and
+beta.yml (COM-866, which passes its own `<date>-beta.<run>` version and never
+creates a release).
 
 Every device's OTA check (ESPHome's http_request update, libs/ota-update-client)
 installs whenever the published manifest's version differs from its own. A single
@@ -20,7 +22,7 @@ with a `release` target gets:
 When no earlier release lists a project (a new project) it is bumped, so the
 fail-safe is the old behaviour: one extra update, never a stuck device.
 
-`--force-bump a,b` (release.yml's manual `force_bump` input) bumps projects whose
+`--force-bump a,b` (release.yml's and beta.yml's manual `force_bump` input) bumps projects whose
 source didn't change but whose firmware should still reach devices, e.g. after
 rotating a secret baked in at build time; a carried project would otherwise be
 rebuilt with the new secret under its old version, so no device installs it.

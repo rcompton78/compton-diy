@@ -128,11 +128,6 @@ jobs:
       - name: Generate flasher index
         run: python3 tools/esp-flasher/generate_index.py --version="${{ steps.version.outputs.version }}"
 
-      # Pages replaces the whole site on every deploy, so the runner keeps the
-      # last stable and beta builds (COM-866) and deploy-pages publishes both.
-      - name: Save stable Pages build
-        run: scripts/pages-assemble.sh save stable dist
-
       - name: Create GitHub release
         if: steps.affected.outputs.projects != ''
         env:
@@ -182,6 +177,13 @@ jobs:
           else
             gh api -X POST "repos/${{ github.repository }}/git/refs" -f ref="refs/tags/last-release" -f sha="${{ github.sha }}"
           fi
+
+      # Pages replaces the whole site on every deploy, so the runner keeps the
+      # last stable and beta builds (COM-866) and deploy-pages publishes both.
+      # Last, so a run that fails to release never saves its build, and with the
+      # commit, so a re-run of an older run can't save an older build.
+      - name: Save stable Pages build
+        run: scripts/pages-assemble.sh save stable dist "$GITHUB_SHA"
 
   deploy-pages:
     needs: build-and-release

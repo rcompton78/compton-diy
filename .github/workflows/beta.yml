@@ -2,7 +2,7 @@ name: Beta
 
 # The beta channel (COM-866): a branch pushed to `beta` (wf:push-to-beta) has its
 # firmware built like a release, published under beta/ on Pages beside the stable
-# site, and installed on the test devices in the BETA_DEVICES repo variable, which
+# site, and installed on the test devices in the BETA_DEVICES repo secret, which
 # must then report the beta version. It never creates a GitHub release, never moves
 # last-release and never changes a stable manifest. Only someone with write access
 # can push to beta, so running it on the self-hosted runner is as safe as master.
@@ -28,8 +28,10 @@ jobs:
     outputs:
       versions: ${{ steps.versions.outputs.json }}
     env:
-      NX_CACHE_DIRECTORY: /hdd/compton-diy/nx-cache
-      NX_WORKSPACE_DATA_DIRECTORY: /hdd/compton-diy/nx-workspace-data
+      # Its own Nx cache, so a branch's build outputs never land in the cache
+      # master's release builds read from.
+      NX_CACHE_DIRECTORY: /hdd/compton-diy/nx-cache-beta
+      NX_WORKSPACE_DATA_DIRECTORY: /hdd/compton-diy/nx-workspace-data-beta
       ESPHOME_LIBDEPS_ROOT: /hdd/compton-diy/esphome-libdeps
     steps:
       - name: Require beta
@@ -138,13 +140,14 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    outputs:
-      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Needs scripts/pages-assemble.sh. Its clean only touches the workspace;
-      # the saved builds live outside it.
+      # Needs scripts/pages-assemble.sh, from master rather than the pushed
+      # branch: this job can publish the stable site too, so it never runs a
+      # branch's copy of the script. Its clean only touches the workspace; the
+      # saved builds live outside it.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       # Assembled here, from the latest saved stable and beta builds, so a
@@ -161,9 +164,13 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
-  # On the self-hosted runner because it's on the devices' LAN.
+  # On the self-hosted runner because it's on the devices' LAN. It still runs
+  # when deploy-pages was cancelled (a newer deploy queued behind it in the pages
+  # group): that newer deploy publishes this build too, and the rollout waits
+  # until Pages serves it.
   rollout:
     needs: [build, deploy-pages]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.deploy-pages.result != 'failure' }}
     runs-on: [self-hosted, compton-diy]
     permissions:
       contents: read
@@ -177,7 +184,9 @@ jobs:
 
       - name: Install on beta devices
         env:
-          BETA_DEVICES: ${{ vars.BETA_DEVICES }}
+          # A secret, not a variable: a step's env is printed in its log header,
+          # and the hosts are LAN addresses.
+          BETA_DEVICES: ${{ secrets.BETA_DEVICES }}
           VERSIONS: ${{ needs.build.outputs.versions }}
-          PAGES_URL: ${{ needs.deploy-pages.outputs.page_url }}
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: python3 tools/esp-flasher/beta_rollout.py --pages-url "$PAGES_URL" --versions "$VERSIONS"

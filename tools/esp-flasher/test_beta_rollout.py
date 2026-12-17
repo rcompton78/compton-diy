@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for beta_rollout.py against a stub ESPHome web_server and Pages site."""
 
+import hashlib
 import json
 import os
 import tempfile
@@ -12,17 +13,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import beta_rollout as br
 
 MANIFEST = "espframe/manifest-guition-esp32-p4-jc8012p4a1-v3.json"
+OTA_BIN = "espframe-guition-esp32-p4-jc8012p4a1-v3-ota.bin"
 
 
 class Stub:
-    """One server playing both Pages (/beta/...) and an espframe's web_server."""
+    """One server playing both Pages (/beta/...) and an espframe's web_server.
+
+    Like the real device, the update entity only offers an update after a check
+    (state NO UPDATE until then), install is a silent no-op unless the state is
+    UPDATE AVAILABLE, and a reboot first cuts a response off mid-body (an
+    http.client.IncompleteRead, not an OSError) and then refuses requests.
+    """
 
     def __init__(self, running, published):
         self.running = running            # Firmware: Version
         self.published = published        # version Pages serves
+        self.bin = b"firmware " + published.encode()
+        self.served_bin = self.bin        # what the CDN hands out for the OTA bin
         self.manifest_url = "https://example.invalid/stable.json"
         self.latest = ""                  # Firmware: Update's latest_version
+        self.state = "NO UPDATE"
         self.reboot_polls = 0             # GETs that fail while "rebooting"
+        self.truncate_next = False        # cut the next device response mid-body
         self.posts = []
 
     def handle(self, method, path):
@@ -30,7 +42,15 @@ class Stub:
         parts = [urllib.parse.unquote(p) for p in parsed.path.strip("/").split("/")]
         query = dict(urllib.parse.parse_qsl(parsed.query))
         if parts[0] == "beta":
-            return 200, {"name": "espframe", "version": self.published}
+            if parts[-1] == OTA_BIN:
+                return 200, self.served_bin
+            return 200, {"name": "espframe", "version": self.published,
+                         "builds": [{"chipFamily": "ESP32-P4",
+                                     "ota": {"path": OTA_BIN,
+                                             "md5": hashlib.md5(self.bin).hexdigest()}}]}
+        if self.truncate_next:
+            self.truncate_next = False
+            return "truncate", None
         if self.reboot_polls:
             self.reboot_polls -= 1
             return 503, None
@@ -46,12 +66,16 @@ class Stub:
                 return 200, None
             case ("POST", "button", br.CHECK_BUTTON, "press"):
                 self.latest = self.published
+                self.state = "NO UPDATE" if self.latest == self.running else "UPDATE AVAILABLE"
                 return 200, None
             case ("GET", "update", br.UPDATE_ENTITY):
-                return 200, {"state": "UPDATE AVAILABLE", "value": self.latest}
+                return 200, {"state": self.state, "value": self.latest}
             case ("POST", "update", br.UPDATE_ENTITY, "install"):
-                self.running = self.latest
-                self.reboot_polls = 2
+                if self.state == "UPDATE AVAILABLE":   # else a silent no-op, like perform()
+                    self.running = self.latest
+                    self.state = "NO UPDATE"
+                    self.truncate_next = True
+                    self.reboot_polls = 2
                 return 200, None
         return 404, None
 
@@ -60,7 +84,18 @@ def serve(stub):
     class Handler(BaseHTTPRequestHandler):
         def _reply(self, method):
             status, body = stub.handle(method, self.path)
-            data = json.dumps(body).encode() if body is not None else b""
+            if status == "truncate":
+                # Promise a body and close after part of it, like a device resetting.
+                self.send_response(200)
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b'{"state": ')
+                self.close_connection = True
+                return
+            if isinstance(body, bytes):
+                data = body
+            else:
+                data = json.dumps(body).encode() if body is not None else b""
             self.send_response(status)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -117,12 +152,22 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertNotIn(("update", br.UPDATE_ENTITY, "install"), stub.posts)
         self.assertIn("✅ up to date", summary)
+        self.assertIn("proves nothing about the branch", summary)
 
     def test_fails_when_pages_never_serves_the_new_version(self):
         stub = Stub(running="2026.12.10-170", published="2026.12.16-beta.2")
         rc, summary, _ = self.run_rollout(stub)
         self.assertEqual(rc, 1)
         self.assertIn("❌ timed out", summary)
+        self.assertEqual(stub.posts, [])
+
+    def test_waits_out_a_stale_ota_bin_on_the_cdn(self):
+        # A fresh manifest with the old bin still cached: never install from it.
+        stub = Stub(running="2026.12.10-170", published="2026.12.17-beta.3")
+        stub.served_bin = b"firmware 2026.12.16-beta.2"
+        rc, summary, _ = self.run_rollout(stub)
+        self.assertEqual(rc, 1)
+        self.assertIn("timed out", summary)
         self.assertEqual(stub.posts, [])
 
     def test_fails_when_build_has_no_such_manifest(self):
@@ -133,8 +178,12 @@ class RolloutTest(unittest.TestCase):
         self.assertIn("device 1", summary)
         self.assertNotIn("h.invalid", summary)
 
-    def test_no_devices_is_a_no_op(self):
-        self.assertEqual(br.main(["--devices", "", "--pages-url", "http://x/", "--versions", "{}"]), 0)
+    def test_no_devices_warns_and_says_nothing_was_verified(self):
+        summary = os.path.join(tempfile.mkdtemp(), "summary.md")
+        self.assertEqual(br.main(["--devices", "", "--pages-url", "http://x/", "--versions", "{}",
+                                  "--summary", summary]), 0)
+        with open(summary) as f:
+            self.assertIn("verified nothing", f.read())
 
     def test_dump_versions_lists_every_manifest(self):
         tmp = tempfile.mkdtemp()

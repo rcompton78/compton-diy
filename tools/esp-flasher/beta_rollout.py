@@ -3,31 +3,34 @@
 beta_rollout.py — put beta.yml's build on the beta test devices and prove it (COM-866).
 
 Runs on the self-hosted runner after the beta Pages deploy, since the runner is on
-the same LAN as the devices (the software factory's workers aren't). Each device in
-BETA_DEVICES, a JSON list kept in a repo variable so LAN hostnames stay out of this
-public repo:
+the same LAN as the devices (the software factory's workers aren't). The devices are
+listed in BETA_DEVICES, a JSON list kept in a repo *secret* so LAN hostnames stay out
+of this public repo and its public run logs (a repo variable would be printed in the
+step's env header):
 
     [{"name": "10in v3 frame", "host": "frame-office.local",
       "manifest": "espframe/manifest-guition-esp32-p4-jc8012p4a1-v3.json"}]
 
-Run logs of a public repo are public too, so each host is masked (`::add-mask::`)
-and logs and the job summary show `name` (default "device <n>") instead.
+Each host is also masked (`::add-mask::`), and logs and the job summary show `name`
+(default "device <n>") instead. Each device is driven through its stock ESPHome
+web_server REST API (entity names in the URL, which the pinned ESPHome resolves even
+for `internal: true` entities):
 
-is driven through its stock ESPHome web_server REST API (entity names in the URL,
-which the pinned ESPHome resolves even for `internal: true` entities):
-
-  1. wait until Pages serves the beta manifest with this run's version (the CDN
-     caches for up to 10 minutes, and the device would otherwise see the old one);
+  1. wait until Pages serves the beta manifest with this run's version, and the OTA
+     bin it names with the manifest's MD5 (the CDN caches each object for up to 10
+     minutes, and the device would otherwise see the old one);
   2. set "Firmware: Manifest URL" to <pages>/beta/<manifest>, so the device keeps
      following beta afterwards (a test device stays on beta until it's pointed back);
-  3. press "Firmware: Check for Update" and wait for "Firmware: Update" to see it;
+  3. press "Firmware: Check for Update" and wait for "Firmware: Update" to offer it
+     (UPDATE AVAILABLE: its install is a silent no-op in any other state);
   4. install, then wait for "Firmware: Version" to report the expected version.
 
 A device whose project the branch didn't change already runs the version in its
-beta manifest (the stable one) and is reported as up to date with no install.
-Exits non-zero if any device doesn't end up on its expected version, so a green
-beta run is the proof a card's firmware runs on real hardware. Only espframe's
-entity names are supported so far; other apps need their own entities first.
+beta manifest (the stable one) and is reported as up to date with no install, so it
+proves nothing about the branch; the summary says so. Exits non-zero if any device
+doesn't end up on its expected version. With no devices it warns and exits zero, so
+beta still publishes without test devices. Only espframe's entity names are
+supported so far; other apps need their own entities first.
 
     # build job, while dist/ exists: the expected versions, for the rollout job
     python3 tools/esp-flasher/beta_rollout.py --dump-versions dist
@@ -39,6 +42,8 @@ Stdlib only, so it runs on the runner's system python3.
 """
 
 import argparse
+import hashlib
+import http.client
 import json
 import os
 import sys
@@ -53,6 +58,10 @@ UPDATE_ENTITY = "Firmware: Update"
 VERSION_SENSOR = "Firmware: Version"
 
 HTTP_TIMEOUT = 10
+
+# A device resetting mid-response raises http.client errors (IncompleteRead,
+# BadStatusLine) that aren't OSErrors, so urllib doesn't wrap them in URLError.
+NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, OSError, ValueError)
 
 
 class RolloutError(Exception):
@@ -98,7 +107,7 @@ def wait_for(what, check, timeout, interval, clock=time):
             result = check()
             if result:
                 return result
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except NETWORK_ERRORS as e:
             last_error = e
         if clock.monotonic() >= deadline:
             detail = f" (last error: {last_error})" if last_error else ""
@@ -156,9 +165,12 @@ def roll_out(device, manifest_url, expected, timeouts, clock=time):
     if current == expected:
         return "up to date"
 
+    def offered():
+        update = get_json(entity_url(host, "update", UPDATE_ENTITY))
+        return update["value"] == expected and update["state"] == "UPDATE AVAILABLE"
+
     http("POST", entity_url(host, "button", CHECK_BUTTON, "press"))
-    wait_for(f"{label} to see {expected} in its manifest",
-             lambda: get_json(entity_url(host, "update", UPDATE_ENTITY))["value"] == expected,
+    wait_for(f"{label} to offer {expected} from its manifest", offered,
              timeouts["check"], timeouts["poll"], clock)
     log(f"  {label}: update to {expected} available, installing")
 
@@ -170,9 +182,23 @@ def roll_out(device, manifest_url, expected, timeouts, clock=time):
 
 
 def wait_for_pages(manifest_url, expected, timeouts, clock=time):
-    """Wait until Pages (through its CDN cache) serves `expected` at `manifest_url`."""
+    """Wait until Pages (through its CDN cache) serves `expected` at `manifest_url`.
+
+    Also waits until each OTA bin the manifest names matches its MD5: the bins'
+    names don't change between versions, and the CDN caches each object on its own
+    clock, so a fresh manifest can still point at a stale bin, which the device
+    would download and then reject on the MD5 check.
+    """
     def served():
-        return get_json(manifest_url).get("version") == expected
+        manifest = get_json(manifest_url)
+        if manifest.get("version") != expected:
+            return False
+        base = manifest_url.rsplit("/", 1)[0] + "/"
+        for build in manifest.get("builds", []):
+            ota = build.get("ota")
+            if ota and hashlib.md5(http("GET", base + ota["path"], timeout=120)).hexdigest() != ota["md5"]:
+                return False
+        return True
     wait_for(f"Pages to serve {expected} at {manifest_url}", served,
              timeouts["pages"], timeouts["poll"], clock)
 
@@ -206,7 +232,8 @@ def main(argv=None):
     except (RolloutError, json.JSONDecodeError) as e:
         sys.exit(f"beta_rollout: {e}")
     if not devices:
-        log("No BETA_DEVICES set; nothing to roll out.")
+        log("::warning::No BETA_DEVICES set: beta is published, but no device installed or verified it.")
+        write_summary(args.summary, [], "No beta devices are set, so this run verified nothing on hardware.")
         return 0
     if os.environ.get("GITHUB_ACTIONS"):
         for device in devices:
@@ -214,31 +241,50 @@ def main(argv=None):
 
     versions = json.loads(args.versions) if args.versions else expected_versions(args.dist)
     beta_root = args.pages_url.rstrip("/") + "/beta/"
-    rows, failed = [], False
-    for device in devices:
-        manifest = device["manifest"]
-        manifest_url = beta_root + manifest
-        expected = versions.get(manifest)
-        label = device["name"]
-        log(f"==> {label}: {manifest} -> {expected}")
-        try:
-            if expected is None:
-                raise RolloutError(f"this build has no {manifest}")
-            wait_for_pages(manifest_url, expected, timeouts)
-            outcome = roll_out(device, manifest_url, expected, timeouts)
-            rows.append((label, manifest, expected, f"✅ {outcome}"))
-            log(f"  {label}: {outcome}, running {expected}")
-        except (RolloutError, urllib.error.URLError, OSError, ValueError, KeyError) as e:
-            failed = True
-            rows.append((label, manifest, expected or "-", f"❌ {e}"))
-            log(f"::error::{label}: {e}")
+    rows, failed, installed, finished = [], False, 0, False
+    try:
+        for device in devices:
+            manifest = device["manifest"]
+            manifest_url = beta_root + manifest
+            expected = versions.get(manifest)
+            label = device["name"]
+            log(f"==> {label}: {manifest} -> {expected}")
+            try:
+                if expected is None:
+                    raise RolloutError(f"this build has no {manifest}")
+                wait_for_pages(manifest_url, expected, timeouts)
+                outcome = roll_out(device, manifest_url, expected, timeouts)
+                installed += outcome == "installed"
+                rows.append((label, manifest, expected, f"✅ {outcome}"))
+                log(f"  {label}: {outcome}, running {expected}")
+            except (RolloutError, KeyError, *NETWORK_ERRORS) as e:
+                failed = True
+                rows.append((label, manifest, expected or "-", f"❌ {e}"))
+                log(f"::error::{label}: {e}")
+        finished = True
+    finally:
+        # Even if something unexpected escapes, the devices already done are reported.
+        note = None
+        if finished and not failed and not installed:
+            note = ("No device installed anything: every device's project is unchanged on this "
+                    "branch, so this run proves nothing about the branch's firmware.")
+            log(f"::notice::{note}")
+        write_summary(args.summary, rows, note)
+    return 1 if failed else 0
 
-    if args.summary:
-        with open(args.summary, "a") as f:
-            f.write("## Beta devices\n\n| Device | Manifest | Version | Result |\n|---|---|---|---|\n")
+
+def write_summary(path, rows, note=None):
+    """Append the devices table (and an optional note) to the job summary file, if any."""
+    if not path:
+        return
+    with open(path, "a") as f:
+        f.write("## Beta devices\n\n")
+        if note:
+            f.write(note + "\n\n")
+        if rows:
+            f.write("| Device | Manifest | Version | Result |\n|---|---|---|---|\n")
             for row in rows:
                 f.write("| " + " | ".join(str(c).replace("|", "\\|") for c in row) + " |\n")
-    return 1 if failed else 0
 
 
 if __name__ == "__main__":
