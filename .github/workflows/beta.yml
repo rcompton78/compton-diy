@@ -137,6 +137,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      actions: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -154,6 +155,18 @@ jobs:
       # delayed deploy can never publish an older stable site than the last one.
       - name: Assemble Pages site
         run: scripts/pages-assemble.sh site "$RUNNER_TEMP/pages-site"
+
+      # "Re-run failed jobs" keeps an earlier attempt's upload, and deploy-pages
+      # refuses a run with two artifacts named github-pages.
+      - name: Delete this run's earlier Pages upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            --jq '.artifacts[] | select(.name == "github-pages") | .id' |
+            while read -r id; do
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            done
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

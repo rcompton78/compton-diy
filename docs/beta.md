@@ -43,7 +43,7 @@ Its jobs:
    goes under `beta/`. It runs master's copy of `scripts/pages-assemble.sh`, not the
    branch's. If a master deploy queues behind it, the `pages` concurrency group cancels
    it and the job shows as cancelled; the master deploy publishes this build too, but
-   the rollout is skipped. Use **Re-run failed jobs** once that deploy is done.
+   the rollout is skipped. Use **Re-run failed jobs** once that deploy is done. (The deploy job deletes the earlier attempt's Pages upload first, so the re-run doesn't trip over two uploads with the same name.)
 3. **rollout** (self-hosted runner, which is on the devices' LAN): puts each test
    device on the beta build and waits for it to report the beta version. The job summary
    has a table of each device's result; read it in the Actions tab or with
