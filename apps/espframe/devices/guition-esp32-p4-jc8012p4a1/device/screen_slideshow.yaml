@@ -593,6 +593,13 @@ script:
             ips[0].str_to(ip_buf);
             ip_text = ip_buf;
           }
+          // Name the chip revision too (COM-865): v3 and pre-v3 frames take
+          // different builds, and this reads the silicon, not the build.
+          esp_chip_info_t chip_info;
+          esp_chip_info(&chip_info);
+          ip_text += " (";
+          ip_text += esp32p4_revision_label(chip_info.revision);
+          ip_text += ")";
           lv_label_set_text(id(ip_address_label), ip_text.c_str());
           lv_label_set_text(id(ip_address_label_shadow), ip_text.c_str());
           lv_obj_clear_flag(id(ip_address_overlay), LV_OBJ_FLAG_HIDDEN);

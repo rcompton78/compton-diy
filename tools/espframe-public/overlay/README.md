@@ -24,7 +24,7 @@ The board ships with two revisions of its ESP32-P4 chip, and one firmware can't 
 - **v3 chip** (`--chip v3`): boards bought from late 2026 onwards, which have a v3.1 or later chip and a newer LCD panel. Pick this one if you're not sure and your board is new.
 - **Original** (`--chip pre-v3`, the default): earlier boards.
 
-If the screen stays black or the board keeps rebooting after installing one, install the other. Nothing is lost by trying the wrong one first. To check beforehand: `esptool` prints `ESP32-P4 (revision v3.2)` (for example) when it connects, and a serial monitor at 115200 baud shows `boot: chip revision: v3.2` when the board resets. v3.1 or later takes the v3 build, and v1.x takes the original. A v3.0 chip isn't supported by either build.
+If the screen stays black or the board keeps rebooting after installing one, install the other. Nothing is lost by trying the wrong one first. To check a frame that already runs Espframe, tap the photo: the IP address at the top ends in `(v3)` or `(pre-v3)`. To check beforehand: `esptool` prints `ESP32-P4 (revision v3.2)` (for example) when it connects, and a serial monitor at 115200 baud shows `boot: chip revision: v3.2` when the board resets. v3.1 or later takes the v3 build, and v1.x takes the original. A v3.0 chip isn't supported by either build.
 
 ## Two ways to build and flash
 

@@ -39,7 +39,7 @@ The button above installs only the original build. The installer at `https://rco
 - **Guition ESP32-P4 JC8012P4A1 v3 chip (10 inch):** boards bought from late 2026 onwards, which have a v3.1 or later chip. Pick this one if you're not sure and your board is new.
 - **Guition ESP32-P4 JC8012P4A1 (10 inch):** earlier boards.
 
-If the screen stays black or the board keeps rebooting after installing one, install the other. Nothing is lost by trying the wrong one first. To check beforehand: `esptool` prints `ESP32-P4 (revision v3.2)` (for example) when it connects, and a serial monitor at 115200 baud shows `boot: chip revision: v3.2` when the board resets. v3.1 or later takes the v3 build, and v1.x takes the other one. A v3.0 chip isn't supported by either build. The v3 build also drives the newer LCD panel those boards ship with, and its frame shows up on the network as `immich-frame-10inch-v3`.
+If the screen stays black or the board keeps rebooting after installing one, install the other. Nothing is lost by trying the wrong one first. To check a frame that already runs Espframe, tap the photo: the IP address at the top ends in `(v3)` or `(pre-v3)`. To check beforehand: `esptool` prints `ESP32-P4 (revision v3.2)` (for example) when it connects, and a serial monitor at 115200 baud shows `boot: chip revision: v3.2` when the board resets. v3.1 or later takes the v3 build, and v1.x takes the other one. A v3.0 chip isn't supported by either build. The v3 build also drives the newer LCD panel those boards ship with, and its frame shows up on the network as `immich-frame-10inch-v3`.
 :::
 
 ::: info Browser
