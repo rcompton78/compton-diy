@@ -73,8 +73,8 @@ jobs:
           echo "sha=$BASE" >> "$GITHUB_OUTPUT"
 
       # Changed projects get the beta version; every other project keeps its last
-      # release's version, so its beta manifest is that release's build (an Nx
-      # cache hit) and a test device on it doesn't reinstall anything.
+      # release's version, so a test device on it doesn't reinstall anything (it
+      # is rebuilt here, from beta's own Nx cache, under that version).
       - name: Resolve versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -164,13 +164,13 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
-  # On the self-hosted runner because it's on the devices' LAN. It still runs
-  # when deploy-pages was cancelled (a newer deploy queued behind it in the pages
-  # group): that newer deploy publishes this build too, and the rollout waits
-  # until Pages serves it.
+  # On the self-hosted runner because it's on the devices' LAN. Skipped when
+  # deploy-pages was cancelled (a master deploy queued behind it in the pages
+  # group): running then could take the only runner while that deploy waits
+  # for it, and poll for a Pages update that can't happen. "Re-run failed jobs"
+  # after the master deploy runs both again.
   rollout:
     needs: [build, deploy-pages]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.deploy-pages.result != 'failure' }}
     runs-on: [self-hosted, compton-diy]
     permissions:
       contents: read

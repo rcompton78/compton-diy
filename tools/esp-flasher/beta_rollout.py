@@ -189,6 +189,8 @@ def wait_for_pages(manifest_url, expected, timeouts, clock=time):
     clock, so a fresh manifest can still point at a stale bin, which the device
     would download and then reject on the MD5 check.
     """
+    verified = set()  # (path, md5) pairs already served correctly
+
     def served():
         manifest = get_json(manifest_url)
         if manifest.get("version") != expected:
@@ -196,8 +198,11 @@ def wait_for_pages(manifest_url, expected, timeouts, clock=time):
         base = manifest_url.rsplit("/", 1)[0] + "/"
         for build in manifest.get("builds", []):
             ota = build.get("ota")
-            if ota and hashlib.md5(http("GET", base + ota["path"], timeout=120)).hexdigest() != ota["md5"]:
+            if not ota or (ota["path"], ota["md5"]) in verified:
+                continue
+            if hashlib.md5(http("GET", base + ota["path"], timeout=120)).hexdigest() != ota["md5"]:
                 return False
+            verified.add((ota["path"], ota["md5"]))
         return True
     wait_for(f"Pages to serve {expected} at {manifest_url}", served,
              timeouts["pages"], timeouts["poll"], clock)
@@ -266,8 +271,9 @@ def main(argv=None):
         # Even if something unexpected escapes, the devices already done are reported.
         note = None
         if finished and not failed and not installed:
-            note = ("No device installed anything: every device's project is unchanged on this "
-                    "branch, so this run proves nothing about the branch's firmware.")
+            note = ("No device installed anything: every device already ran its expected version, "
+                    "because its project is unchanged on this branch (so this run proves nothing "
+                    "about the branch's firmware) or an earlier attempt of this run installed it.")
             log(f"::notice::{note}")
         write_summary(args.summary, rows, note)
     return 1 if failed else 0

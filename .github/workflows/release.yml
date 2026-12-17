@@ -44,6 +44,11 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
+      # A re-run of an older run must stop before it creates a release, moves
+      # last-release or saves its older Pages build (COM-866).
+      - name: Require a commit no older than the saved stable build
+        run: scripts/pages-assemble.sh check stable "$GITHUB_SHA"
+
       # Shared with beta.yml (COM-866): persistent caches, PlatformIO, ESPHome, pnpm, Node deps.
       - name: Firmware build setup
         uses: ./.github/actions/firmware-setup

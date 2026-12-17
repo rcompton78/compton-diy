@@ -35,17 +35,17 @@ Its jobs:
    Beta has its own Nx cache, so a branch's builds never reach master's.
    - Projects whose code differs from the last release get version
      `<date>-beta.<run>`.
-   - Every other project keeps its last release's version, so its beta build is
-     that release's build (an Nx cache hit) and nothing reinstalls it.
+   - Every other project keeps its last release's version, so no device reinstalls
+     it (it's rebuilt from the same code under that version).
    - Rebase the branch on `master` first: the run warns when the branch doesn't
      contain the last release.
 2. **deploy-pages**: publishes the site. Stable stays at the root, and this build
    goes under `beta/`. It runs master's copy of `scripts/pages-assemble.sh`, not the
-   branch's. If a newer deploy queues behind it, the `pages` concurrency group cancels
-   it and the job shows as cancelled, but the newer deploy publishes this build too.
+   branch's. If a master deploy queues behind it, the `pages` concurrency group cancels
+   it and the job shows as cancelled; the master deploy publishes this build too, but
+   the rollout is skipped. Use **Re-run failed jobs** once that deploy is done.
 3. **rollout** (self-hosted runner, which is on the devices' LAN): puts each test
-   device on the beta build and waits for it to report the beta version. It still runs
-   after a cancelled deploy, and waits until Pages serves this build. The job summary
+   device on the beta build and waits for it to report the beta version. The job summary
    has a table of each device's result; read it in the Actions tab or with
    `gh run view <run-id> --web` (`gh run view --log` shows the job's log).
 
