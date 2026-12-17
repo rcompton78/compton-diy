@@ -72,9 +72,20 @@ def log(msg):
     print(msg, flush=True)
 
 
-def http(method, url, timeout=HTTP_TIMEOUT):
-    """Send a GET, or a body-less POST (web_server actions), and return the response body."""
-    req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
+def http(method, url, timeout=HTTP_TIMEOUT, form=None):
+    """Send a GET, or a POST (web_server actions), and return the response body.
+
+    `form` is sent as an application/x-www-form-urlencoded body, which is how
+    espframe's own settings UI sets text values: a long value in the query string
+    (a manifest URL) makes the device answer 414 URI Too Long.
+    """
+    data = None
+    headers = {}
+    if method == "POST":
+        data = urllib.parse.urlencode(form).encode() if form else b""
+        if form:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+    req = urllib.request.Request(url, method=method, data=data, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 
@@ -85,7 +96,7 @@ def get_json(url):
 
 
 def entity_url(host, domain, name, action=None, query=None):
-    """web_server URL for an entity by name, e.g. /text/Firmware%3A%20Manifest%20URL/set?value=...
+    """web_server URL for an entity by name, e.g. /text/Firmware%3A%20Manifest%20URL/set
 
     `host` is a bare host[:port] (http is assumed) or a full http(s):// base URL.
     """
@@ -156,7 +167,7 @@ def roll_out(device, manifest_url, expected, timeouts, clock=time):
     current = wait_for(f"{label} to answer", version, timeouts["reach"], timeouts["poll"], clock)
     log(f"  {label}: running {current}")
 
-    http("POST", entity_url(host, "text", MANIFEST_URL_TEXT, "set", {"value": manifest_url}))
+    http("POST", entity_url(host, "text", MANIFEST_URL_TEXT, "set"), form={"value": manifest_url})
     wait_for(f"{label} to save the manifest URL",
              lambda: get_json(entity_url(host, "text", MANIFEST_URL_TEXT))["state"] == manifest_url,
              timeouts["reach"], timeouts["poll"], clock)

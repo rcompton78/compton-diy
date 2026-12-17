@@ -59,6 +59,11 @@ changes a stable manifest.
 | Flasher page | `https://rcompton78.github.io/compton-diy/` | `https://rcompton78.github.io/compton-diy/beta/` |
 | Manifests | `…/compton-diy/<app>/manifest*.json` | `…/compton-diy/beta/<app>/manifest*.json` |
 
+Pages names each deploy after its commit, so `beta` must not be the exact commit master
+last deployed: that deploy reports success but leaves the live site as it was, and the
+rollout times out waiting for `beta/`. A feature branch never is; to try master itself on
+beta, push an empty commit on top of it first.
+
 A Pages deploy replaces the whole site. So each workflow's build saves its channel's copy
 on the runner (`/hdd/compton-diy/pages/`, with `scripts/pages-assemble.sh save`), and each
 deploy publishes the latest saved stable and beta builds together. A beta run can't deploy
