@@ -13,7 +13,7 @@ On the slideshow screen you can wake the display, turn it off with a timed hold,
 |--------|---------|
 | **Wake** | Tap the screen when it's off. |
 | **Sleep** | Press and hold for 3 seconds, then release. |
-| **Show IP address** | Tap the photo once. The frame's IP address appears at the top of the screen for 5 seconds. |
+| **Show IP address** | Tap the photo once. The frame's IP address appears at the top of the screen for 5 seconds. On the Guition 10" it is followed by the chip revision, `(v3)` or `(pre-v3)`, which says which of its two builds the board takes. |
 | **Next photo** | Double-tap the right half of the screen. |
 | **Previous photo** | Double-tap the left half of the screen. |
 

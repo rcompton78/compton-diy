@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string>
 
+#include "components/espframe/chip_revision.h"
 #include "components/espframe/date_utils.h"
 #include "components/espframe/configuration_contract_generated.h"
 #include "components/espframe/duration_helpers.h"
@@ -960,6 +961,14 @@ static void test_double_tap_navigation() {
   assert(register_short_tap(0x00000050u, TAP_SIDE_LEFT, last_ms, last_side) == TAP_ACTION_PREVIOUS);
 }
 
+static void test_esp32p4_revision_label() {
+  assert(std::string(esp32p4_revision_label(0)) == "pre-v3");
+  assert(std::string(esp32p4_revision_label(100)) == "pre-v3");
+  assert(std::string(esp32p4_revision_label(199)) == "pre-v3");
+  assert(std::string(esp32p4_revision_label(300)) == "v3");
+  assert(std::string(esp32p4_revision_label(302)) == "v3");
+}
+
 int main() {
   test_date_and_url_helpers();
   test_duration_helpers();
@@ -977,6 +986,7 @@ int main() {
   test_slideshow_component_display_current_flow();
   test_configuration_contract_capabilities();
   test_double_tap_navigation();
+  test_esp32p4_revision_label();
   std::cout << "espframe helper tests passed\n";
   return 0;
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "chip_revision.h"
 #include "date_utils.h"
 #include "duration_helpers.h"
 #include "immich_helpers.h"
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <cmath>
 #include <type_traits>
+#include "esp_chip_info.h"
 #include "esp_heap_caps.h"
 #include "esphome/core/hal.h"
 
