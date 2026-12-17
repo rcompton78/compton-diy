@@ -37,7 +37,9 @@ class Stub:
         self.truncate_next = False        # cut the next device response mid-body
         self.posts = []
 
-    def handle(self, method, path):
+    def handle(self, method, path, body=b""):
+        if len(path) > 128:  # the device's web server rejects long URIs
+            return 414, None
         parsed = urllib.parse.urlsplit(path)
         parts = [urllib.parse.unquote(p) for p in parsed.path.strip("/").split("/")]
         query = dict(urllib.parse.parse_qsl(parsed.query))
@@ -62,7 +64,8 @@ class Stub:
             case ("GET", "text", br.MANIFEST_URL_TEXT):
                 return 200, {"state": self.manifest_url, "value": self.manifest_url}
             case ("POST", "text", br.MANIFEST_URL_TEXT, "set"):
-                self.manifest_url = query["value"]
+                form = dict(urllib.parse.parse_qsl(body.decode()))
+                self.manifest_url = form.get("value", query.get("value"))
                 return 200, None
             case ("POST", "button", br.CHECK_BUTTON, "press"):
                 self.latest = self.published
@@ -83,7 +86,8 @@ class Stub:
 def serve(stub):
     class Handler(BaseHTTPRequestHandler):
         def _reply(self, method):
-            status, body = stub.handle(method, self.path)
+            length = int(self.headers.get("Content-Length") or 0)
+            status, body = stub.handle(method, self.path, self.rfile.read(length) if length else b"")
             if status == "truncate":
                 # Promise a body and close after part of it, like a device resetting.
                 self.send_response(200)
