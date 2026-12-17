@@ -55,7 +55,7 @@ fi
 # at once. Branches whose lib_deps differ for one app can't: each build
 # uninstalls the libraries the other one needs (even mid-compile) and
 # re-downloads its own, so build those one at a time. In CI (CI set) nothing changes: the repo-local
-# defaults stay, which release.yml symlinks onto /hdd and pr-build.yml's
+# defaults stay, which the firmware-setup action (release.yml, beta.yml) symlinks onto /hdd and pr-build.yml's
 # fresh VM never reuses anyway. Either var set explicitly always wins.
 is_ci() { [ -n "${CI:-}" ] && [ "${CI}" != "false" ] && [ "${CI}" != "0" ]; }
 SHARED_CACHE_ROOT="${COMPTON_DIY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/compton-diy}"

@@ -77,7 +77,7 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(r["version"], "2026.10.14-139")
 
     def test_prerelease_is_never_carried(self):
-        # push-beta's prerelease lists cyd-clock but never reached a manifest.
+        # The old push-beta skill's prerelease lists cyd-clock but never reached a manifest.
         self.assertEqual(resolve()["carried"]["cyd-clock"], "2026.10.07-132")
 
     def test_shared_script_bumps_its_projects(self):

@@ -20,8 +20,8 @@ VENV_ESPHOME="$REPO_ROOT/apps/espframe/.venv/bin/esphome"
 # dir's .piolibdeps, which checkout's clean deletes on the release runner), so
 # setting it here wins. It's keyed per app, since the libdeps dir holds one
 # subdir per device name. In CI the core stays apps/espframe/.platformio-core
-# (release.yml symlinks it onto /hdd), and libdeps move only when
-# ESPHOME_LIBDEPS_ROOT is set, as release.yml does; pr-build.yml's fresh VM
+# (the firmware-setup action symlinks it onto /hdd), and libdeps move only when
+# ESPHOME_LIBDEPS_ROOT is set, as release.yml and beta.yml do; pr-build.yml's fresh VM
 # keeps ESPHome's default. Either PLATFORMIO_* var set explicitly always wins.
 is_ci() { [ -n "${CI:-}" ] && [ "${CI}" != "false" ] && [ "${CI}" != "0" ]; }
 SHARED_CACHE_ROOT="${COMPTON_DIY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/compton-diy}"
@@ -85,7 +85,7 @@ SUBSTITUTION_ARGS=(-s firmware_version "${RELEASE_VERSION:-dev}")
 # in config loading with `ModuleNotFoundError: esphome.components.esp32_hosted`,
 # which says nothing about the version. So the binary is resolved against the
 # pin in apps/espframe/product/contract/project.json, first match wins:
-#   1. this checkout's apps/espframe/.venv (setup.sh's; release.yml's symlink)
+#   1. this checkout's apps/espframe/.venv (setup.sh's; the firmware-setup action's symlink)
 #   2. a shared, version-keyed venv outside the repo, reused by every clone and
 #      worktree on the machine (~/.cache/compton-diy/esphome-<version>)
 #   3. `esphome` on PATH (pr-build.yml pip-installs the pin there)
@@ -116,7 +116,7 @@ fi
 
 [ -f "$CONTRACT_JSON" ] || die "missing $CONTRACT_JSON"
 # Parsed as JSON like every other reader of the pin (setup.sh, pr-build.yml,
-# release.yml), so they can never disagree on it.
+# the firmware-setup action), so they can never disagree on it.
 # Probed once up front: the installer below needs 3.12/3.13 (CI's pin), and
 # reusing it here means a machine with only a versioned interpreter (no
 # python3 symlink) still works.

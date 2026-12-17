@@ -11,10 +11,48 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT   = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 
 
+BETA_PAGE_MARK = "<!-- compton-diy beta channel -->"
+
+
+def mark_beta_app_page(path):
+    """Mark one app's flasher page (rendered by generate_release.py) as a beta build.
+
+    Someone can land on beta/<app>/ from a link without passing the beta index, so
+    each page gets "(beta)" in its title and its own banner linking to the stable
+    flasher. Idempotent: a page already marked is left alone.
+    """
+    with open(path) as f:
+        html = f.read()
+    if BETA_PAGE_MARK in html:
+        return
+    banner = (BETA_PAGE_MARK + '\n<p style="background:#3a2a00;border:1px solid #a07000;'
+              'color:#ffd27a;border-radius:8px;padding:12px 16px;margin:16px;font-size:0.9rem;'
+              'font-family:sans-serif">Beta build from a branch under test, not a release. '
+              'For released firmware, use the <a style="color:#ffd27a" href="../../">stable '
+              'flasher</a>.</p>')
+    html = html.replace("</title>", " (beta)</title>", 1).replace("<body>", "<body>\n" + banner, 1)
+    with open(path, "w") as f:
+        f.write(html)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", default="dev")
+    # beta.yml's build is published under beta/ beside the stable site
+    # (COM-866), so its index says so and links back to stable.
+    parser.add_argument("--channel", choices=["stable", "beta"], default="stable")
     args = parser.parse_args()
+    beta = args.channel == "beta"
+    title = "compton-diy Flasher (beta)" if beta else "compton-diy Flasher"
+    banner = ("""
+  <p class="beta">Beta builds from a branch under test, not a release. For the
+  released firmware, use the <a href="../">stable flasher</a>.</p>""" if beta else "")
+    beta_css = ("""
+    .beta {
+      background: #3a2a00; border: 1px solid #a07000; color: #ffd27a;
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; font-size: 0.9rem;
+    }
+    .beta a { color: #ffd27a; }""" if beta else "")
 
     dist_dir = os.path.join(REPO_ROOT, "dist")
     # Only dirs with an ESP Web Tools manifest are flashers; others (e.g.
@@ -23,6 +61,10 @@ def main():
         d for d in os.listdir(dist_dir)
         if os.path.isfile(os.path.join(dist_dir, d, "manifest.json"))
     )
+
+    if beta:
+        for app in apps:
+            mark_beta_app_page(os.path.join(dist_dir, app, "index.html"))
 
     cards = ""
     for app in apps:
@@ -38,7 +80,7 @@ def main():
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>compton-diy Flasher</title>
+  <title>{title}</title>
   <style>
     *, *::before, *::after {{ box-sizing: border-box; }}
     body {{
@@ -57,12 +99,12 @@ def main():
     }}
     .card:hover {{ border-color: #0070f3; }}
     .name {{ font-weight: 600; margin-bottom: 4px; }}
-    .sub {{ font-size: 0.8rem; color: #555; }}
+    .sub {{ font-size: 0.8rem; color: #555; }}{beta_css}
   </style>
 </head>
 <body>
-  <h1>compton-diy Flasher</h1>
-  <p class="version">{args.version}</p>
+  <h1>{title}</h1>
+  <p class="version">{args.version}</p>{banner}
   <div class="grid">{cards}
   </div>
 </body>
