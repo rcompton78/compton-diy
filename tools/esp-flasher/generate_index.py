@@ -14,7 +14,21 @@ REPO_ROOT   = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", default="dev")
+    # beta.yml's build is published under beta/ beside the stable site
+    # (COM-866), so its index says so and links back to stable.
+    parser.add_argument("--channel", choices=["stable", "beta"], default="stable")
     args = parser.parse_args()
+    beta = args.channel == "beta"
+    title = "compton-diy Flasher (beta)" if beta else "compton-diy Flasher"
+    banner = ("""
+  <p class="beta">Beta builds from a branch under test, not a release. For the
+  released firmware, use the <a href="../">stable flasher</a>.</p>""" if beta else "")
+    beta_css = ("""
+    .beta {
+      background: #3a2a00; border: 1px solid #a07000; color: #ffd27a;
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; font-size: 0.9rem;
+    }
+    .beta a { color: #ffd27a; }""" if beta else "")
 
     dist_dir = os.path.join(REPO_ROOT, "dist")
     # Only dirs with an ESP Web Tools manifest are flashers; others (e.g.
@@ -38,7 +52,7 @@ def main():
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>compton-diy Flasher</title>
+  <title>{title}</title>
   <style>
     *, *::before, *::after {{ box-sizing: border-box; }}
     body {{
@@ -57,12 +71,12 @@ def main():
     }}
     .card:hover {{ border-color: #0070f3; }}
     .name {{ font-weight: 600; margin-bottom: 4px; }}
-    .sub {{ font-size: 0.8rem; color: #555; }}
+    .sub {{ font-size: 0.8rem; color: #555; }}{beta_css}
   </style>
 </head>
 <body>
-  <h1>compton-diy Flasher</h1>
-  <p class="version">{args.version}</p>
+  <h1>{title}</h1>
+  <p class="version">{args.version}</p>{banner}
   <div class="grid">{cards}
   </div>
 </body>

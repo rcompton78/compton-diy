@@ -18,6 +18,12 @@ Run a specific project:
 pnpm nx run <project>:<target>
 ```
 
+## Trying a Branch on Test Devices (Beta)
+
+Push a branch to `beta` (`/push-to-beta`) and CI builds its firmware, publishes it at
+[rcompton78.github.io/compton-diy/beta/](https://rcompton78.github.io/compton-diy/beta/), and
+installs it on the designated test frames. See [docs/beta.md](docs/beta.md).
+
 ## Device Setup
 
 - [Cyd-Clock Installation/Setup](apps/cyd-clock/README.md)

@@ -88,7 +88,7 @@ def latest_listed_version(project, releases):
     """Tag of the newest published release whose notes list `project`, or None.
 
     `releases` is newest first, as the GitHub API returns them. Drafts and
-    prereleases (push-beta's "-beta" builds) never reach devices' manifests.
+    prereleases (the old local push-beta skill's "-beta" builds) never reach devices' manifests.
     """
     for rel in releases:
         if rel.get("draft") or rel.get("prerelease"):

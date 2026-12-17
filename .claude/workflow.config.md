@@ -49,8 +49,9 @@ start:
   worker's cache volume, so they survive restarts and new images. The first firmware build on a new
   worker still downloads its platform and toolchain once.
 
-So firmware cards build, with no hardware: anything needing a device (flash, monitor, on-device
-checks) is left for a person, in the PR's test plan.
+So firmware cards build, with no hardware. For espframe changes, the beta channel (see Beta below)
+gets the build onto a real frame without USB or LAN access. Anything beta can't prove (serial logs,
+a look at the screen, other apps' devices) is left for a person, in the PR's test plan.
 
 - **Host C++ tests need `g++`, which the image doesn't have yet.** `cyd-clock:test`
   (`apps/cyd-clock/host-tests/run.sh`) and espframe's `test:helpers` fail with `g++: not found`
@@ -61,6 +62,23 @@ checks) is left for a person, in the PR's test plan.
 - **Concurrent ESPHome compiles on a cold worker can race.** The shared ESPHome core's `penv` has
   no lock (see CLAUDE.md's PlatformIO wrapper note), so the first compiles on a new worker are best
   run one at a time.
+
+## Beta
+
+- **Command:** `/push-to-beta` (wf plugin) pushes the branch to `beta`, holding the shared beta
+  slot. Release it with `/push-to-beta --release` once testing is done.
+- **Pipeline:** `.github/workflows/beta.yml`, the **Beta** workflow (COM-866). It builds every
+  firmware app like a release, publishes the build under `beta/` on Pages
+  (`https://rcompton78.github.io/compton-diy/beta/`, with its own flasher page) and installs it on
+  the test devices in the `BETA_DEVICES` repo variable.
+- **What a green run proves:** every test device installed its beta manifest's version and came
+  back up reporting it. The `rollout` job's summary lists each device. Read it with
+  `gh run view <run-id>`; there's no need to reach the LAN.
+- **Which devices:** only espframe frames so far. A card for any other app still needs a person to
+  flash and check it.
+- **Rebase on master first:** beta versions are computed against the last release, so the run warns
+  when the branch doesn't contain it.
+- **Guide:** `docs/beta.md` (test devices, moving a frame back to stable, one-time setup).
 
 ## Open Code Review Gate
 

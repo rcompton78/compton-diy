@@ -1,0 +1,171 @@
+name: Beta
+
+# The beta channel (COM-866): a branch pushed to `beta` (wf:push-to-beta) has its
+# firmware built like a release, published under beta/ on Pages beside the stable
+# site, and installed on the test devices in the BETA_DEVICES repo variable, which
+# must then report the beta version. It never creates a GitHub release, never moves
+# last-release and never changes a stable manifest. Only someone with write access
+# can push to beta, so running it on the self-hosted runner is as safe as master.
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+    inputs:
+      force_bump:
+        description: "Comma-separated projects to give the beta version even if unchanged (or 'all')"
+        required: false
+        default: ""
+
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: [self-hosted, compton-diy]
+    permissions:
+      contents: read
+    outputs:
+      versions: ${{ steps.versions.outputs.json }}
+    env:
+      NX_CACHE_DIRECTORY: /hdd/compton-diy/nx-cache
+      NX_WORKSPACE_DATA_DIRECTORY: /hdd/compton-diy/nx-workspace-data
+      ESPHOME_LIBDEPS_ROOT: /hdd/compton-diy/esphome-libdeps
+    steps:
+      - name: Require beta
+        if: github.ref != 'refs/heads/beta'
+        run: |
+          echo "::error::Run this workflow on beta (got $GITHUB_REF)."
+          exit 1
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Firmware build setup
+        uses: ./.github/actions/firmware-setup
+        with:
+          npm-token: ${{ secrets.NPM_TOKEN }}
+
+      # Its own run-number sequence, so a beta version never equals a release's.
+      - name: Compute version
+        id: version
+        run: echo "version=$(date -u +%Y.%m.%d)-beta.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      # Diff against what devices run (the last release), like release.yml, so a
+      # project gets the beta version whenever its code differs from its stable
+      # build, whether the branch or master changed it.
+      - name: Compute base
+        id: base
+        run: |
+          if git rev-parse -q --verify refs/tags/last-release >/dev/null; then
+            BASE=$(git rev-parse refs/tags/last-release)
+          else
+            BASE=$(git merge-base origin/master HEAD)
+          fi
+          if ! git merge-base --is-ancestor "$BASE" HEAD; then
+            echo "::warning::beta doesn't contain the last release ($BASE). Rebase the branch on master: a project only master changed could keep its stable version here with different code."
+          fi
+          echo "sha=$BASE" >> "$GITHUB_OUTPUT"
+
+      # Changed projects get the beta version; every other project keeps its last
+      # release's version, so its beta manifest is that release's build (an Nx
+      # cache hit) and a test device on it doesn't reinstall anything.
+      - name: Resolve versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          FORCE_BUMP: ${{ inputs.force_bump }}
+        run: |
+          python3 tools/esp-flasher/resolve_versions.py \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --version "$RELEASE_VERSION" \
+            --force-bump "$FORCE_BUMP" \
+            --output "$RUNNER_TEMP/release-versions.json"
+
+      # Same env as release.yml's two build steps: a missing secret would bake an
+      # empty value into the beta firmware.
+      - name: Build all firmware
+        env:
+          CAT_BUDDY_API_TOKEN: ${{ secrets.CAT_BUDDY_API_TOKEN }}
+          REQUIRE_APP_SECRETS: "1"
+          MEDIA_ROOM_DASHBOARD_API_ENCRYPTION_KEY: ${{ secrets.MEDIA_ROOM_DASHBOARD_API_ENCRYPTION_KEY }}
+          BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY: ${{ secrets.BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY }}
+        run: |
+          scripts/release-run.sh "$RUNNER_TEMP/release-versions.json" build
+          scripts/release-run.sh "$RUNNER_TEMP/release-versions.json" build-fs
+
+      - name: Install CAD envs
+        timeout-minutes: 30
+        run: |
+          pnpm nx run espframe-stand:cad-setup
+          pnpm nx run espframe-stand-10:cad-setup
+          pnpm nx run media-room-remote-enclosure:cad-setup
+          pnpm nx run basement-lights-wall-mount:cad-setup
+
+      - name: Generate releases
+        env:
+          CAT_BUDDY_API_TOKEN: ${{ secrets.CAT_BUDDY_API_TOKEN }}
+          REQUIRE_APP_SECRETS: "1"
+          MEDIA_ROOM_DASHBOARD_API_ENCRYPTION_KEY: ${{ secrets.MEDIA_ROOM_DASHBOARD_API_ENCRYPTION_KEY }}
+          BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY: ${{ secrets.BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY }}
+        run: scripts/release-run.sh "$RUNNER_TEMP/release-versions.json" release
+
+      - name: Generate flasher index
+        run: python3 tools/esp-flasher/generate_index.py --channel beta --version="${{ steps.version.outputs.version }}"
+
+      - name: Expected versions
+        id: versions
+        run: echo "json=$(python3 tools/esp-flasher/beta_rollout.py --dump-versions dist)" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble Pages site
+        run: scripts/pages-assemble.sh beta dist "$RUNNER_TEMP/pages-site"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: ${{ runner.temp }}/pages-site/
+
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    # One Pages deploy at a time across release.yml and beta.yml.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+
+  # On the self-hosted runner because it's on the devices' LAN.
+  rollout:
+    needs: [build, deploy-pages]
+    runs-on: [self-hosted, compton-diy]
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      # A full checkout: this job shares the runner's workspace with release.yml,
+      # and a sparse one could leave that workspace sparse for the next build.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install on beta devices
+        env:
+          BETA_DEVICES: ${{ vars.BETA_DEVICES }}
+          VERSIONS: ${{ needs.build.outputs.versions }}
+          PAGES_URL: ${{ needs.deploy-pages.outputs.page_url }}
+        run: python3 tools/esp-flasher/beta_rollout.py --pages-url "$PAGES_URL" --versions "$VERSIONS"
