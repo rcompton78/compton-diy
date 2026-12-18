@@ -5599,6 +5599,7 @@ static const char CONFIG_ADMIN_HTML[] PROGMEM = R"html(<!DOCTYPE html>
 <a class="nav" href="/config/admin/flashsale">Flash Sale API</a>
 <a class="nav" href="/config/admin/themeweek">Theme Week</a>
 <a class="nav" href="/config/admin/advent">Advent calendar</a>
+<a class="nav" href="/config/admin/coupons">Coupons</a>
 </body></html>
 )html";
 
@@ -6051,6 +6052,24 @@ static const char CONFIG_ADVENT_HTML[] PROGMEM = R"html(<!DOCTYPE html>
 <p>%%ADVENT_TODAY%%</p>
 %%DOORS%%
 <p class="dim" style="font-size:.82rem;margin-top:14px">The Preview day and Reset are on the <a href="/config/admin/themeweek" style="color:#8bf">Theme Week</a> page.</p>
+</body></html>
+)html";
+
+static const char CONFIG_COUPONS_HTML[] PROGMEM = R"html(<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cat Control Panel &middot; Coupons</title>
+<style>%%STYLE%%</style>
+</head><body>
+<a class="back" href="/config/admin">&larr; Admin</a>
+<h2>Coupons</h2>
+%%MSG%%
+<p>Unspent 50%-off coupons: <strong>%%COUNT%%</strong></p>
+<p style="color:#888">Each one takes 50% off a single store item, any time of year. Not for bundles, the Advent calendar or an item already on sale.</p>
+<form method="POST" action="/config/admin/coupons/add">
+<button type="submit"%%DISABLED%%>Add a 50% coupon</button>
+</form>
 </body></html>
 )html";
 
@@ -6857,7 +6876,7 @@ static const char STORE_TAG_CHRISTMAS[] = " <span style='color:#7fd18b;font-weig
                                           "<span style='color:#888;font-weight:normal;font-size:.8rem'> \xC2\xB7 leaves Jan 1</span></span>";
 static const char STORE_TAG_CHRISTMAS_OWNED[] = " <span style='color:#7fd18b;font-weight:bold'>\xE2\x9D\x84 CHRISTMAS</span>";
 
-// What an item costs with an Advent calendar coupon (COM-655): half its catalog price, the same
+// What an item costs with a coupon (COM-655, COM-882): half its catalog price, the same
 // discount and rounding as a flash sale, never free.
 static uint32_t adventCouponPrice(uint32_t baseCost) {
     uint32_t half = baseCost / 2;
@@ -6911,7 +6930,7 @@ static void appendBuyFormOpen(String& html, const char* item, const char* from) 
  * @param buyText The buy button's text before the price ("Buy for " / "Buy 2nd for ").
  * @param from The page to return to after buying (see appendBuyFormOpen()), or nullptr.
  * @param isNew Whether to tag the row NEW (see appendStoreItemTags()).
- * @param adventPay Whether the Advent calendar's coupon and voucher (COM-655) may pay for it:
+ * @param adventPay Whether a coupon or voucher (COM-655, COM-882) may pay for it:
  *     every item except the calendar itself (combos have their own row function).
  */
 static void appendStoreItemRow(String& html, const char* item, const char* webColor,
@@ -6934,7 +6953,7 @@ static void appendStoreItemRow(String& html, const char* item, const char* webCo
         html += ownedText;
         html += "</span>";
     } else {
-        // Advent coupon (half price) and voucher (free) buttons stack under the normal one. A
+        // Coupon (half price) and voucher (free) buttons stack under the normal one. A
         // coupon is only offered without a flash sale on the item: both are 50%, so they never
         // stack and the cheaper price is always the one shown.
         bool coupon = adventPay && configMgr.config().adventCoupons > 0 && cost == baseCost;
@@ -7191,11 +7210,11 @@ static void sendStoreLandingPage(uint32_t points) {
     } else if (wm.server->hasArg("cheat")) {
         msg = "<div class='banner ok'>Points added!</div>";
     }
-    // Advent calendar coupons and vouchers (COM-655) are spent from any item's row, so say so
-    // up front where they'd otherwise be easy to forget.
+    // Coupons (from the Advent calendar, COM-655, or the admin page, COM-882) and vouchers are
+    // spent from any item's row, so say so up front where they'd otherwise be easy to forget.
     uint8_t coupons = configMgr.config().adventCoupons, vouchers = configMgr.config().adventVouchers;
     if (coupons || vouchers) {
-        msg += "<div class='banner ok'>From your Advent calendar: ";
+        msg += "<div class='banner ok'>You have ";
         if (coupons) {
             msg += String(coupons);
             msg += coupons == 1 ? " coupon (50% off one item)" : " coupons (50% off one item each)";
@@ -7853,6 +7872,46 @@ static void handleConfigAdventGet() {
     sendHtmlPage(page);
 }
 
+/**
+ * GET /config/admin/coupons (COM-882): the unspent 50%-off coupon count and a button that adds
+ * one. The count is the one the Advent calendar's doors add to, so the store treats both alike.
+ */
+static void handleConfigCouponsGet() {
+    const uint8_t count = configMgr.config().adventCoupons;
+    String page = loadPage(CONFIG_COUPONS_HTML);
+    String msg = "";
+    if (wm.server->arg("err") == "save") {
+        msg = "<div class='banner err'>The coupon couldn't be saved. Please try again.</div>";
+    } else {
+        if (wm.server->hasArg("added")) msg = "<div class='banner ok'>Coupon added.</div>";
+        if (count == UINT8_MAX) msg += "<p>That's the most coupons the clock can hold, so no more can be added.</p>";
+    }
+    page.replace("%%MSG%%", msg);
+    page.replace("%%COUNT%%", String(count));
+    page.replace("%%DISABLED%%", count == UINT8_MAX ? " disabled style='background:#333;color:#777'" : "");
+    sendHtmlPage(page);
+}
+
+/**
+ * POST /config/admin/coupons/add (COM-882): adds one coupon, stopping at 255, and redirects back
+ * to the page so a reload can't add another. A failed save takes the coupon back.
+ */
+static void handleConfigCouponsAddPost() {
+    uint8_t& coupons = configMgr.config().adventCoupons;
+    const char* location = "/config/admin/coupons?added=1";
+    if (coupons == UINT8_MAX) {
+        location = "/config/admin/coupons";  // the page itself says it's full
+    } else {
+        coupons++;
+        if (!configMgr.save()) {
+            coupons--;
+            location = "/config/admin/coupons?err=save";
+        }
+    }
+    wm.server->sendHeader("Location", location);
+    wm.server->send(302, "text/plain", "");
+}
+
 static void handleConfigThemeWeekSetPost() {
     int32_t start = parseDateInput(wm.server->arg("start"));
     int32_t end   = parseDateInput(wm.server->arg("end"));
@@ -8103,7 +8162,7 @@ static void purchaseAdventCalendar() {
     redirectToStoreSection(ITEM_CHRISTMAS, "saved=1");
 }
 
-// POST /save-config/store: buys `item`. `pay` (COM-655) spends an Advent calendar reward instead
+// POST /save-config/store: buys `item`. `pay` (COM-655) spends a coupon or voucher instead
 // of the full price: "coupon" pays half (not with a flash sale on the item, since both are 50%),
 // "voucher" pays nothing. Neither works on a combo or on the calendar itself.
 static void handleConfigStorePost() {
@@ -8715,6 +8774,8 @@ static void runWiFiManager(ConfigManager& cfg) {
         wm.server->on("/config/admin/themeweek/advent-day",   HTTP_POST, handleConfigAdventDayPost);
         wm.server->on("/config/admin/themeweek/advent-reset", HTTP_POST, handleConfigAdventResetPost);
         wm.server->on("/config/admin/advent",                 HTTP_GET,  handleConfigAdventGet);
+        wm.server->on("/config/admin/coupons",         HTTP_GET,  handleConfigCouponsGet);
+        wm.server->on("/config/admin/coupons/add",     HTTP_POST, handleConfigCouponsAddPost);
         wm.server->on("/save-config/setup",        HTTP_POST, handleSetupPost);
         wm.server->on("/save-config/cat",          HTTP_POST, handleConfigCatPost);
         wm.server->on("/save-config/city",         HTTP_POST, handleConfigCityPost);

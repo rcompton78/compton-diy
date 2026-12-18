@@ -1345,6 +1345,26 @@ and Dec 25; the `static_assert`s in `AdventCalendar.cpp` check it. Saved state i
 line is 130 px in font 2, inside the ~212 px card. Flash: `cyd` 1,235,573 B (94.3%),
 `freenove-s3` 1,189,197 B (35.6%), +176 B each.
 
+## Admin Coupons (COM-882, 2026-12-18)
+
+A `/config/admin/coupons` page, linked from `/config/admin`, that shows the unspent 50%-off
+coupons and adds one per press of **Add a 50% coupon**, at any time of year.
+
+- **Count**: the same saved `adventCoupons` the Advent doors add to, so spending is unchanged:
+  any single item not in a flash sale, never combos or the calendar, with no need to own one.
+- **Adding**: `POST /config/admin/coupons/add` saves and redirects, so a reload can't add another.
+  It stops at 255 (the button is disabled and the page says so), and a failed save takes the
+  coupon back and shows an error.
+- **Store banner**: now "You have 1 coupon..." instead of "From your Advent calendar: ...".
+- **Not yet checked on a clock** (the build was flashed to a `cyd` and boots): the page and its
+  button, the count surviving a reboot, and a half-price purchase.
+- **Flash** (`pio run` size report against master 494e3c5):
+
+| Board | Before | After | Delta | % used |
+|---|---|---|---|---|
+| `cyd` | 1,235,573 B | 1,237,577 B | +2,004 B | 94.3% → 94.4% (~71KB left) |
+| `freenove-s3` | 1,189,197 B | 1,191,185 B | +1,988 B | 35.6% → 35.6% |
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`
