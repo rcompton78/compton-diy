@@ -123,7 +123,7 @@ Confirmed Open-Meteo serves plain HTTP (no forced HTTPS redirect), so
 Added a third store cosmetic category, `RoomTheme`, mirroring the `Stuffy`/`BlanketColor`
 catalog-driven pattern (purchase → own → equip → render). Backed by a shared
 `zoneFillRect()`/`zoneBgColor()` primitive that all animal-zone erasures (cat box, sparkles,
-points, name label, Zz overlay, meds-button hide) now go through instead of a hardcoded
+points, name label, Zz overlay) now go through instead of a hardcoded
 black fill, so the equipped theme's backdrop shows across the *entire* animal zone (240×225 since COM-887),
 at all times (not just the sleep-peek scene like blankets/stuffies) — without reintroducing
 the full-zone-redraw flicker bug DIY-8 originally fixed. A new one-shot `dirty.animalBg`
@@ -673,17 +673,19 @@ with 20 warm windows. A mockup with both animations is in the COM-378 Artifact.
   are fixed at 9 and 10, with a `static_assert` that both cost 0. Ownership, equip, backup and
   restore already went through the full catalog and the `uint16_t` bitmask, so they needed no
   change.
-- **The lake is the sky colour on purpose.** The cat's name sits on it, and the name, the "Zz"
-  marks and the points text all print over a box of the theme's `bgColor`. With the lake and sky
+- **The lake is the sky colour on purpose.** The "Zz" marks and the points text print over a box
+  of the theme's `bgColor` (so did the cat's name, which sits on the lake, until COM-887). With the lake and sky
   both `C_HOGWARTS_SKY` there are no boxes. The castle art also stays out of the right-hand "Zz"
-  box (x 188–210, y 114–128) and the badge column's text (x≥168, y<112).
+  box (x 188–210, y 164–178) and the badge column's text (x≥168, y<112).
 - **Animations** (`updateHogwartsNightAnim()`, called every awake `loop()` tick):
   - *Window flicker:* every 6–15 s one of 8 windows goes dark for 1–3 s.
   - *Shooting star:* every 1–3 min a streak crosses the top-left sky in 9 frames (about 0.5 s).
   - Both repaint only their own pixels through `zoneFillRect()`, so they're limited to spots
     nothing is drawn over while they run. The flicker windows are in the tall towers
-    (x 56–69 and 171–184, just outside the cat's clear rect) and in the turret tops. The star's path is above the moon and the
-    left "Zz", left of the cat's clear rect.
+    (x 56–69 and 171–184) and in the turret tops, where no cat art or overlay is drawn. The
+    right-arm clear rect does cover part of the right tower, which is safe because the backdrop
+    redraw reads the window state. The star's path is above the moon and the left "Zz", left of
+    the cat's main clear rect.
   - `drawHogwartsNightBackground()` reads the animation state (`hogwartsDarkWindow`,
     `hogwartsStarFrame`), so the many small erases elsewhere in the zone never bring back a dark
     window or wipe a star mid-flight.
@@ -1187,11 +1189,11 @@ wrap handling (see COM-513).
     button in a white box, so they were dropped. With the buttons out of the scene, COM-887 added
     snowy ground (`C_XMAS_DRIFT`), which also runs behind the cat's name.
   - **Dec 25 only**: three presents at the foot of the tree. Placement follows the COM-379 ghost
-    lesson: the tree, presents and snow mound sit at x<=46 (left of the "Zz" column), so nothing ever
-    covers them. They stand on the snowy ground since COM-887.
+    lesson: the tree and presents sit at x<=46 (left of the "Zz" column) and the snow mound, which
+    reaches x=52, is well below the "Zz" marks, so nothing ever covers them. They stand on the snowy ground since COM-887.
     `checkThemeWeekTransition()` repaints the backdrop once when they appear or disappear.
-  - Snowflakes avoid the "Zz" boxes, the badge column and the name strip, since
-    those print text with a bgColor box.
+  - Snowflakes avoid the "Zz" boxes and the badge column, since those print text with a bgColor
+    box, and the name strip.
 - **Admin override**: a Christmas Auto/Preview/Off select on `/config/admin/themeweek`, posting
   to `/config/admin/themeweek/christmas`, persisted as `themeWeekChristmasMode` and included in
   backups. Preview forces the full look, presents included. The Halloween and Christmas POST

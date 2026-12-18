@@ -2835,7 +2835,7 @@ static void drawHauntedNightBackground(int x, int y, int w, int h) {
 
 // Hogwarts at Night (COM-378) castle towers, left to right. Each is a rect from `top` down to the
 // curtain wall at HOGWARTS_WALL_Y, capped by a pointed roof `roofH` tall that overhangs the
-// walls by 2px. The two tall towers stand in the floor-level gaps beside the cat's clear rect
+// walls by 2px. The two tall towers stand in the floor-level gaps beside the cat's main clear rect
 // (x 56–69 and 171–184). Both turrets stay clear of the "Zz" marks (x 48–70 and 188–210), which
 // print text over a bgColor box that would show against black.
 struct HogwartsTower { uint8_t x, top, w, roofH; };
@@ -3015,7 +3015,7 @@ static constexpr uint8_t PUMPKIN_PATCH_FOG_X[] = {14, 62, 104, 140, 177, 226};
 
 // Jack-o'-lanterns along the floor, as an ellipse centre and radii. The first
 // PUMPKIN_PATCH_FLICKERS are the small ones whose faces flicker: they sit in the floor-level gaps
-// beside the cat's clear rect (x 55–69 and 170–184), below the side sparkles (y<=171) and above the
+// beside the cat's main clear rect (x 55–69 and 170–184), below the side sparkles (y<=171) and above the
 // name strip. The flicker redraws their faces straight to the screen, which would draw over
 // anything placed on top. The two big corner ones are static.
 struct PumpkinPatchLantern { uint8_t x, y, rx, ry; };
