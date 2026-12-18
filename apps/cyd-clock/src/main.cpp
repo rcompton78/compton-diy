@@ -214,9 +214,9 @@ static constexpr uint16_t C_WITCH_HAT_RIM    = 0x9B5A;  // 1px lavender outline 
 static constexpr uint16_t C_WITCH_HAT_BAND   = 0xFC40;  // witch hat band, candy-corn temple arms (~#ff8a00)
 static constexpr uint16_t C_CANDY_CORN_TOP   = 0xFE83;  // candy-corn lens wide yellow band (~#ffd21f)
 
-// Christmas theme-week colors (COM-636). Christmas Night's sky doubles as the theme's bgColor, so
-// the strip behind the cat's name stays this flat navy (no snow there), like Hogwarts' lake. The
-// Santa hat's white fur gets a grey outline so it doesn't vanish on a white cat.
+// Christmas theme-week colors (COM-636). Christmas Night's sky doubles as the theme's bgColor, which
+// the "Zz" and badge text erase to; the ground behind the cat's name is C_XMAS_DRIFT. The Santa
+// hat's white fur gets a grey outline so it doesn't vanish on a white cat.
 static constexpr uint16_t C_XMAS_SKY        = 0x08A6;  // deep navy night sky (~#081430)
 static constexpr uint16_t C_XMAS_SNOW       = 0xEF9F;  // the mound under the tree and the window sill's snow, a cool white (~#e8f0ff)
 static constexpr uint16_t C_XMAS_DRIFT      = 0x5B72;  // snowy ground at dusk (~#5a6e94)
@@ -3671,7 +3671,7 @@ static void drawRightArmStuffy(int cx, int cy, bool hasBlanket) {
 // combination of the two — drawing the droplet last, on top of both, means it's never
 // blocked regardless of what's equipped, without needing to hand-fit it into whatever gap
 // happens to be left between them.
-// Plain fill, no outline (DIY-109) — same triangle+circle shape as drawWaterBtn()'s droplet,
+// Plain fill, no outline (DIY-109) — same triangle+circle shape as drawWaterIcon()'s droplet,
 // matched exactly (including the missing outline) so the two read as the same icon. An
 // earlier version of this outlined it in C_DARK for contrast against pale backdrops, but on
 // real hardware the outline's own edges (unavoidably jagged at this size) read as stray dark
@@ -3836,8 +3836,8 @@ static void drawWaterIcon(int cx, bool lit) {
     tft.fillCircle(cx, wcy + 8, 8, col);
 }
 
-// Whether a care button does anything right now: none do while the cat sleeps, and meds only
-// works on a sick cat. The same test greys the button out and gates its taps.
+// Whether a care button does anything right now: none do in the sleep-window peek scene (with
+// the screen off, a tap only starts a peek), and meds only works on a sick cat. The same test greys the button out and gates its taps.
 static bool careButtonActive(CareButton b) {
     if (peekingAsleep) return false;
     return b != CareButton::Meds || cat.health == CatHealth::Sick;
@@ -4100,8 +4100,9 @@ static void drawAnimal() {
     // deliberate exception, firing only when the backdrop itself actually changes.
     clearSparkles(CAT_CX, CAT_CY);
     zoneFillRect(CAT_CX - 50, CAT_CY - 91, 100, 152);
-    // Some right-arm stuffies reach a few pixels past that box, and the bounce would leave a trail.
-    zoneFillRect(CAT_CX + 50, CAT_CY - 35, 18, 60);
+    // Some right-arm stuffies and the hockey stick's blade reach past that box, and the bounce
+    // would leave a trail.
+    zoneFillRect(CAT_CX + 50, CAT_CY - 35, 18, 70);
 
     if (peekingAsleep) {
         drawSleepingCat(CAT_CX, CAT_CY);
@@ -5110,7 +5111,7 @@ static uint32_t adventHostOpenedMask() {
 // The room's gift icon shows whenever the calendar can be opened: owned and in December (or in
 // Preview), so opened doors can always be looked at again. It pulses only while a door is waiting
 // (adventDoorWaiting()). It's hidden in the sleep window (the peek scene is for the sleeping cat;
-// its taps don't reach the room's buttons either) and during the level-up fireworks, which own
+// its taps don't reach the care buttons either) and during the level-up fireworks, which own
 // the whole screen and would paint over the calendar.
 static bool adventIconShown() {
     if (asleep || peekingAsleep || fireworks.active) return false;
