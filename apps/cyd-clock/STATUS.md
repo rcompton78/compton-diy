@@ -1365,6 +1365,26 @@ coupons and adds one per press of **Add a 50% coupon**, at any time of year.
 | `cyd` | 1,235,573 B | 1,237,577 B | +2,004 B | 94.3% → 94.4% (~71KB left) |
 | `freenove-s3` | 1,189,197 B | 1,191,185 B | +1,988 B | 35.6% → 35.6% |
 
+## Cozy Fireplace: Mantel Tree (COM-883, 2026-12-18)
+
+Cozy Fireplace now shows the opened Advent ornaments too, on a small tree standing on the mantel in
+place of the wreath. Picked from five mockups drawn by compiling the firmware's own drawing code on
+the host.
+
+- **When**: all of December, or in Christmas Preview (`isMantelTreeShown()`, the same window as
+  `isChristmasStoreOpen()`). The rest of the year the scene is unchanged, wreath included.
+- **Art** (`drawMantelTree()`, `MANTEL_TREE_*`): the mantel drops 8 px (ANIMAL_Y+36 → +44) and the
+  bricks and stockings follow it; the firebox and its flicker rect don't move. Each ornament spot is
+  a small light until its door is opened, so without an Advent calendar it's just a lit tree. On
+  Dec 25 a present sits on each side. All of it stays at x<=46, left of the "Zz".
+- **Christmas Night keeps its full-size tree**: only the tier loop is shared (`drawTreeTiers()`).
+  Rendered on the host, that scene and the wreath version of this one are pixel-identical to before.
+- **Repaints**: `checkThemeWeekTransition()` repaints this theme when the tree, presents or
+  ornaments change, and now sets `dirty.animal` as well, since `animalBg` alone waits for the cat's
+  next redraw.
+- **Flash** (against master f9ab876, with COM-882): `cyd` 1,237,577 → 1,238,001 B (+424 B, 94.5%),
+  `freenove-s3` 1,191,185 → 1,191,657 B (+472 B, 35.7%).
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`
