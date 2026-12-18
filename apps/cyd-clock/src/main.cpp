@@ -6930,7 +6930,7 @@ static void appendBuyFormOpen(String& html, const char* item, const char* from) 
  * @param buyText The buy button's text before the price ("Buy for " / "Buy 2nd for ").
  * @param from The page to return to after buying (see appendBuyFormOpen()), or nullptr.
  * @param isNew Whether to tag the row NEW (see appendStoreItemTags()).
- * @param adventPay Whether the Advent calendar's coupon and voucher (COM-655) may pay for it:
+ * @param adventPay Whether a coupon or voucher (COM-655, COM-882) may pay for it:
  *     every item except the calendar itself (combos have their own row function).
  */
 static void appendStoreItemRow(String& html, const char* item, const char* webColor,
@@ -6953,7 +6953,7 @@ static void appendStoreItemRow(String& html, const char* item, const char* webCo
         html += ownedText;
         html += "</span>";
     } else {
-        // Advent coupon (half price) and voucher (free) buttons stack under the normal one. A
+        // Coupon (half price) and voucher (free) buttons stack under the normal one. A
         // coupon is only offered without a flash sale on the item: both are 50%, so they never
         // stack and the cheaper price is always the one shown.
         bool coupon = adventPay && configMgr.config().adventCoupons > 0 && cost == baseCost;
@@ -7882,10 +7882,9 @@ static void handleConfigCouponsGet() {
     String msg = "";
     if (wm.server->arg("err") == "save") {
         msg = "<div class='banner err'>The coupon couldn't be saved. Please try again.</div>";
-    } else if (count == UINT8_MAX) {
-        msg = "<div class='banner err'>That's the most coupons the clock can hold, so no more can be added.</div>";
-    } else if (wm.server->hasArg("added")) {
-        msg = "<div class='banner ok'>Coupon added.</div>";
+    } else {
+        if (wm.server->hasArg("added")) msg = "<div class='banner ok'>Coupon added.</div>";
+        if (count == UINT8_MAX) msg += "<p>That's the most coupons the clock can hold, so no more can be added.</p>";
     }
     page.replace("%%MSG%%", msg);
     page.replace("%%COUNT%%", String(count));
