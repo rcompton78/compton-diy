@@ -8,7 +8,6 @@
 - NTP sync working — correct time and date displayed
 - Portrait layout (`rotation=0`, 240×320, USB at bottom) confirmed correct orientation
 - Clock screen: `HH:MM` (font 7, large), seconds (font 4), date, weather row
-- Timer screen: tap anywhere on clock to switch, tap to pause/resume, resets back to clock when done
 - Flicker fixed — text draws with `TFT_BLACK` background (no `fillScreen` in draw loop)
 - **No grey strip** — display driver was wrong (ILI9341 on an ST7789 panel). Fixed by switching to `ST7789_DRIVER=1` + `TFT_INVERSION_ON=1` + `CGRAM_OFFSET=1`
 
@@ -28,14 +27,11 @@ Portrait 240×320, USB at bottom:
 │  12:34  ²³  18C Clear│  ← 40px header (clock + weather, always on)
 ├─────────────────────┤  y=40
 │                     │
-│    pixel cat        │  ← 175px animal zone (touch to feed)
+│    pixel cat        │  ← 225px animal zone (cat, room theme, name, badges)
 │   (animated)        │
 │                     │
-│   tap to feed       │
-├─────────────────────┤  y=215
-│  [1m] [5m][10m][30m]│  ← 50px quick-pick buttons
 ├─────────────────────┤  y=265
-│  05:00      [||] [X]│  ← 55px timer row (font 6 digits)
+│ [yarn][fish][drop][+]│  ← 55px care-button strip (play, treat, water, meds)
 └─────────────────────┘  y=320
         [USB]
 ```
@@ -44,19 +40,16 @@ Portrait 240×320, USB at bottom:
 - **Header**: HH:MM + seconds + weather temp/description, redraws every second
 - **Pixel cat**: white cat with ears, eyes (blink every 4s), whiskers, nose, paws, tail
   - Idle: neutral expression, slow blink
-  - Happy (3s): big W-smile + sparkles — triggered by tapping the animal zone
-  - Celebrating (6s): bounce + sparkles — triggered automatically when timer finishes
-- **Quick-pick buttons**: [1m] [5m] [10m] [30m] — tap to start that timer, active button highlighted
-- **Timer row**: MM:SS in font 6 (green=running, yellow=paused, red=finished)
-  - [||/▶] button: pause / resume
-  - [X] button: reset timer and clear active pick
+  - Celebrating (3s): bounce + sparkles after a care action
+- **Care-button strip** (COM-887): four fixed buttons; meds is greyed out unless the cat is sick,
+  and all four grey out and ignore taps while the cat sleeps
 - Dirty-flag rendering — only redraws zones that changed, no flicker
 
 ## Freenove ESP32-S3 CYD Bring-up
 
 - Board attaches as `/dev/ttyACM0` (native USB-Serial/JTAG) rather than `/dev/ttyUSB0`
 - Colors were inverted on first flash (white background, black cat) — `tft.invertDisplay(false)` in `setup()` was unconditionally undoing the `TFT_INVERSION_ON=1` build flag needed for this panel; now guarded to `BOARD_CYD` only
-- Touch, backlight, and full app (clock/weather/timer/config UI) confirmed working
+- Touch, backlight, and full app (clock/weather/config UI) confirmed working
 - Flash: `pnpm nx run cyd-clock:flash-freenove-s3`
 
 ## Known Issues
@@ -555,9 +548,8 @@ Nov 1 00:00 local time, every year**, with no setup, and reverts on its own afte
   - **Candy Corn Sunglasses**: yellow/orange/white point-down lenses with a charcoal outline.
     The eye rect is repainted with fur color first, so no sclera peeks out beside the narrow
     tip. On tabby/calico cats this covers the head pattern in that rect, the same as a blink.
-  - **Jack-o'-lantern is night-only by choice.** It sits behind the Play button, so it only
-    shows in the sleep-window peek scene, where the action buttons are hidden. No floor spot
-    clears the buttons and name label, and the user chose to keep it as a night touch.
+  - **Jack-o'-lantern**: night-only at first, hidden behind the Play button by day. It has shown
+    all day since COM-887 moved the buttons out of the scene.
   - **Oct 31 only**: a small white ghost on the left side of Haunted Night, in open sky
     between the moon and the (sick-only) Meds button. It's plain backdrop art, not an animation.
     It first sat on the right, but on hardware the always-on Water button covered it. Placement
@@ -1384,6 +1376,31 @@ the host.
   next redraw.
 - **Flash** (against master f9ab876, with COM-882): `cyd` 1,237,577 → 1,238,001 B (+424 B, 94.5%),
   `freenove-s3` 1,191,185 → 1,191,657 B (+472 B, 35.7%).
+
+## Care-Button Strip, Timer Removed (COM-887, 2026-12-18)
+
+The countdown timer and stopwatch are gone (quick-pick buttons, timer row, `TimerWidget`,
+`StopwatchWidget`, the finished-timer celebration), and the care buttons moved out of the cat scene
+into a strip along the bottom. Picked from three mockups drawn by compiling the firmware's own
+drawing code on the host.
+
+- **Layout**: header 40 px, animal zone 225 px (was 175), strip 55 px. The cat is the same size,
+  50 px lower. Name, level, points, sale and the Advent icon stay in the scene.
+- **Strip** (`drawCareStrip()`): play, treat, water, meds, each a full 60 px wide touch target.
+  `careButtonActive()` decides both whether a button is lit and whether it takes taps. It's repainted
+  only when that changes, so care animations don't flicker it. `C_STRIP_BG` is its one background
+  colour (COM-888 will make it buyable).
+- **Themes**: ground-level art moved down to the new floor. Cozy Fireplace gained a wooden floor and
+  a snowy window, Christmas Night snowy ground, 6-7 a fourth pair, and Pumpkin Patch's corner
+  lanterns and Haunted Night's jack-o'-lantern now show by day.
+- **Name label** is drawn without a background colour, so a theme can run its floor behind it.
+- **Bounce trail fixed**: some right-arm stuffies (e.g. Eevee) left a few stray pixels beside the cat
+  after a celebration, already the case before this change.
+- **Checked on the host**: every theme × stuffy × cat state redraws back to a pixel-identical scene,
+  and so do the three animated themes over two simulated minutes.
+- **Flash** (against master 4376eda): `cyd` 1,238,001 → 1,236,121 B (-1,880 B, 94.3%),
+  `freenove-s3` 1,191,657 → 1,189,745 B (-1,912 B, 35.6%). Font 6 stays: the Advent calendar's
+  reveal card uses it.
 
 ## Branch & Files
 

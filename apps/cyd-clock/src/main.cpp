@@ -15,8 +15,6 @@
 #include "ConfigManager.h"
 #include "WeatherClient.h"
 #include "OtaUpdateClient.h"
-#include "TimerWidget.h"
-#include "StopwatchWidget.h"
 #include "AdventAdminPage.h"
 #include "AdventCalendar.h"
 #include "AdventCalendarUi.h"
@@ -29,37 +27,25 @@
 // ── Layout (portrait 240×320, USB at bottom) ─────────────────────────────────
 static constexpr int CX        = 120;
 static constexpr int HEADER_Y  = 0,   HEADER_H  = 40;
-static constexpr int ANIMAL_Y  = 40,  ANIMAL_H  = 175;
-static constexpr int PICKER_Y  = 215, PICKER_H  = 50;
-static constexpr int TIMER_Y   = 265, TIMER_H   = 55;
+static constexpr int ANIMAL_Y  = 40,  ANIMAL_H  = 225;
+static constexpr int STRIP_Y   = ANIMAL_Y + ANIMAL_H, STRIP_H = 55;  // care buttons (COM-887)
+static_assert(STRIP_Y + STRIP_H == 320, "the zones must fill the screen");
 
 static constexpr int CAT_CX = 120;
-static constexpr int CAT_CY = 127;  // 40 + 175/2
+static constexpr int CAT_CY = ANIMAL_Y + ANIMAL_H - 88;  // feet just above the name label, spare height above the ears
 
-// Treat button — bottom-right of animal zone
-static constexpr int TREAT_X  = 185;  // left edge
-static constexpr int TREAT_Y  = 178;  // top edge
-static constexpr int TREAT_W  = 50;
-static constexpr int TREAT_H  = 34;
+// Care-button strip (COM-887): four equal slots across the bottom, left to right in this order.
+// Meds keeps its slot while the cat is healthy, greyed out, so the other buttons never move.
+enum class CareButton : uint8_t { Play, Treat, Water, Meds };
+static constexpr int CARE_BTN_COUNT  = 4;
+static constexpr int CARE_SLOT_W     = 240 / CARE_BTN_COUNT;  // a whole slot is the touch target
+static constexpr int CARE_BTN_MARGIN = 3;
+static constexpr int CARE_BTN_W      = CARE_SLOT_W - 2 * CARE_BTN_MARGIN;
+static constexpr int CARE_BTN_Y      = STRIP_Y + 7, CARE_BTN_H = STRIP_H - 13;
+static constexpr int CARE_ICON_CY    = CARE_BTN_Y + CARE_BTN_H / 2;
 
-// Play button — bottom-left of animal zone, mirrors the treat button
-static constexpr int PLAY_X  = 5;
-static constexpr int PLAY_Y  = 178;
-static constexpr int PLAY_W  = 50;
-static constexpr int PLAY_H  = 34;
-
-// Meds button — same size as play, stacked just above it with a small gap; only shown/hit-tested while sick
-static constexpr int MEDS_X  = PLAY_X;
-static constexpr int MEDS_Y  = PLAY_Y - PLAY_H - 8;
-static constexpr int MEDS_W  = PLAY_W;
-static constexpr int MEDS_H  = PLAY_H;
-
-// Water button — same size as treat, stacked just above it with a small gap; always shown, since
-// water (unlike meds) can be given any time, not only while the cat is thirsty
-static constexpr int WATER_X  = TREAT_X;
-static constexpr int WATER_Y  = TREAT_Y - TREAT_H - 8;
-static constexpr int WATER_W  = TREAT_W;
-static constexpr int WATER_H  = TREAT_H;
+// The cat's name label, centred at the bottom of the animal zone. Cleared before each redraw.
+static constexpr int NAME_LABEL_X = 55, NAME_LABEL_W = 130, NAME_LABEL_H = 27;
 
 // Gamification: point award per care action, only when it actually addressed a real need
 static constexpr uint32_t POINTS_TREAT = 5;
@@ -138,6 +124,9 @@ static constexpr uint16_t C_GLASSES_LENS = 0x2945;  // dark tinted lens — same
 static constexpr uint16_t C_DARK  = 0x2945;  // charcoal
 static constexpr uint16_t C_SEP   = 0x39E7;  // separator
 static constexpr uint16_t C_BTN   = 0x2965;  // button bg
+static constexpr uint16_t C_BTN_OFF  = 0x10C3;  // button bg while it does nothing (see careButtonActive())
+static constexpr uint16_t C_ICON_OFF = 0x528A;  // its icon
+static constexpr uint16_t C_STRIP_BG = TFT_BLACK;  // behind the care buttons
 static constexpr uint16_t C_BACT  = 0x065F;  // active button
 static constexpr uint16_t C_DIM   = 0x7BEF;  // dim text
 static constexpr uint16_t C_FISH   = 0xFD20;  // treat button fish (orange)
@@ -229,7 +218,8 @@ static constexpr uint16_t C_CANDY_CORN_TOP   = 0xFE83;  // candy-corn lens wide 
 // the strip behind the cat's name stays this flat navy (no snow there), like Hogwarts' lake. The
 // Santa hat's white fur gets a grey outline so it doesn't vanish on a white cat.
 static constexpr uint16_t C_XMAS_SKY        = 0x08A6;  // deep navy night sky (~#081430)
-static constexpr uint16_t C_XMAS_SNOW       = 0xEF9F;  // the snow mound under the tree, a cool white (~#e8f0ff)
+static constexpr uint16_t C_XMAS_SNOW       = 0xEF9F;  // the mound under the tree and the window sill's snow, a cool white (~#e8f0ff)
+static constexpr uint16_t C_XMAS_DRIFT      = 0x5B72;  // snowy ground at dusk (~#5a6e94)
 static constexpr uint16_t C_XMAS_TREE       = 0x1BC6;  // tree and tree-lens green (~#1f7a30)
 static constexpr uint16_t C_XMAS_TREE_DARK  = 0x12C5;  // shaded tree tiers (~#145a28)
 static constexpr uint16_t C_XMAS_TRUNK      = 0x69E3;  // tree trunk (~#6b3e1e)
@@ -246,6 +236,8 @@ static constexpr uint16_t C_FIREPLACE_BRICK  = 0x89C4;  // brick (~#8c3a24)
 static constexpr uint16_t C_FIREPLACE_MORTAR = 0x5943;  // mortar lines (~#5a2a1e)
 static constexpr uint16_t C_FIREPLACE_HEARTH = 0x1040;  // the dark firebox (~#120806)
 static constexpr uint16_t C_FIREPLACE_WOOD   = 0x3902;  // mantel shadow, log ends (~#3c2210)
+static constexpr uint16_t C_FIREPLACE_FLOOR     = 0x5A46;  // floorboards (~#5a4830)
+static constexpr uint16_t C_FIREPLACE_FLOOR_GAP = 0x41A4;  // the gaps between them (~#403420)
 static constexpr uint16_t C_FIRE_CORE        = 0xFF94;  // pale-yellow flame core (~#fff0a0)
 static constexpr uint16_t C_ANTLER           = 0xB3C8;  // antler tan (~#b07840)
 static constexpr uint16_t C_ANTLER_LINE      = 0x4962;  // antler outline, so it reads on a pale or dark cat (~#4a2c14)
@@ -813,11 +805,6 @@ static constexpr uint8_t RIGHT_ARM_KIND_NONE   = 0;
 static constexpr uint8_t RIGHT_ARM_KIND_STUFFY = 1;
 static constexpr uint8_t RIGHT_ARM_KIND_TOY    = 2;
 
-// Quick-pick durations
-static constexpr uint32_t    PICK_SEC[] = {60, 300, 600, 1800};
-static constexpr const char* PICK_LBL[] = {"+1", "+5", "+10", "+30"};
-static constexpr int PICK_N = 4;
-
 // ── Hardware ──────────────────────────────────────────────────────────────────
 TFT_eSPI tft;
 #if defined(BOARD_FREENOVE_S3)
@@ -846,12 +833,7 @@ NTPClient     ntpClient(ntpUDP, NTP_SERVER);
 ConfigManager configMgr;
 WeatherClient weather;
 OtaUpdateClient otaClient;
-TimerWidget   timerWidget;
-StopwatchWidget stopwatchWidget;
 WiFiManager   wm;
-
-enum class TimerMode { Countdown, Stopwatch };
-TimerMode timerMode = TimerMode::Countdown;
 
 // ── Animation ─────────────────────────────────────────────────────────────────
 enum class CatMood    { Idle, Happy, Celebrate };
@@ -880,7 +862,6 @@ struct Cat {
 } cat;
 
 // ── App state ─────────────────────────────────────────────────────────────────
-bool timerDonePrev          = false;
 unsigned long lastWeatherFetch = 0;
 unsigned long lastUpdateCheck  = 0;
 bool lastUpdateCheckFailed     = false;  // session-only, shown on /config/update, not persisted
@@ -897,7 +878,7 @@ OtaCheckResult pendingOtaUpdate;         // valid only while otaUpdatePending is
 unsigned long forceSickDeadlineMs = 0;   // test-only: armed via /config, 0 = not armed, not persisted
 unsigned long forceThirstDeadlineMs = 0; // test-only: armed via /config, 0 = not armed, not persisted
 
-struct Dirty { bool header, animal, picker, timerRow, eyesOnly, timerTick, headerTick, hungerLines, zzzFx, animalBg; } dirty = {true, true, true, true, false, false, false, false, false, true};
+struct Dirty { bool header, animal, strip, eyesOnly, headerTick, hungerLines, zzzFx, animalBg; } dirty = {true, true, true, false, false, false, false, true};
 bool pointsFlashOn = false;  // toggled every ~500ms while hasNewStoreItems(); read by drawPoints()
 bool saleFlashOn = false;    // toggled every ~500ms while a flash sale is active; read by drawSaleFlash()
 
@@ -1732,7 +1713,7 @@ static uint16_t zoneBgColor() {
 // backdrop, or plain black if none equipped — the shared "erase to whatever's behind this"
 // primitive used everywhere in drawAnimal() and its helpers instead of a hardcoded black
 // fill. Keeping these erases narrow and per-element, rather than repainting the full
-// 240×175 zone on every redraw, is deliberate — DIY-8 found a full-zone fill caused visible
+// 240×225 zone on every redraw, is deliberate — DIY-8 found a full-zone fill caused visible
 // flicker during the ~4Hz celebration animation. dirty.animalBg (see drawAnimal()) is the
 // one exception, repainting the full zone exactly once whenever the backdrop itself changes.
 //
@@ -2487,8 +2468,7 @@ static void drawUmbreonHeldPeeking(int cx, int cy, uint16_t accentColor) {
 // the head, and small oval ears out to the sides. The snout takes the accent colour, like the
 // other stuffies' snouts. Everything stays within bx±9, the teddy's footprint, and the antlers
 // within bx±7: in the right-arm poses (bx = cx+38 by day, cx+40 at night) that keeps the head
-// inside drawAnimal()'s cat clear rect (x 70–169) and the antlers left of the badge column's SALE
-// strip (x >= 168, y up to ANIMAL_Y+69), which drawSaleFlash() repaints after the stuffy.
+// inside drawAnimal()'s cat clear rect (x 70–169).
 static void drawReindeerHead(int bx, int by, uint16_t snoutColor) {
     for (int side = -1; side <= 1; side += 2) {
         for (int t = 0; t < 2; t++) {
@@ -2567,6 +2547,7 @@ static constexpr Star STARRY_NIGHT_STARS[] = {
     {195, 85, 0}, {215, 130, 1}, {60, 145, 0}, {100, 160, 0}, {135, 178, 1},
     {175, 155, 0}, {205, 178, 0}, {40, 115, 1}, {225, 55, 0}, {150, 45, 0},
     {90, 45, 1}, {220, 105, 0}, {15, 165, 0},
+    {32, 198, 1}, {204, 206, 1}, {52, 226, 0}, {230, 232, 0}, {12, 246, 0}, {190, 252, 0},
 };
 static constexpr int STARRY_NIGHT_STAR_COUNT = sizeof(STARRY_NIGHT_STARS) / sizeof(STARRY_NIGHT_STARS[0]);
 
@@ -2594,20 +2575,21 @@ static void drawStarryNightBackground(int x, int y, int w, int h) {
     tft.resetViewport();
 }
 
-// Fixed layout for the "6-7" meme theme's three digit pairs — position, rotation angle, and
+// Fixed layout for the "6-7" meme theme's four digit pairs — position, rotation angle, and
 // a distinct color per digit, pre-set rather than randomized per call for the same
 // repeated-partial-redraw reason as STARRY_NIGHT_STARS above. Angles are deliberately
-// mismatched (not a shared value) so the three pairs don't read as one uniform rotation.
+// mismatched (not a shared value) so the pairs don't read as one uniform rotation.
 struct SixSeven { int16_t x, y; int16_t angle; uint16_t color6; uint16_t color7; };
 static constexpr SixSeven SIX_SEVENS[] = {
     {50,  ANIMAL_Y + 35,  -14, 0x07FF, 0xF81F},  // cyan 6 / magenta 7
-    {190, ANIMAL_Y + 85,    9, 0xFFE0, 0x07E0},  // yellow 6 / green 7 — right side, pushed further right
-    {75,  ANIMAL_Y + 118, -20, 0xFD20, 0x781F},  // orange 6 / purple 7 — bottom-left, raised so the stuffy doesn't cover it
+    {195, ANIMAL_Y + 96,    9, 0xFFE0, 0x07E0},  // yellow 6 / green 7 — right side, between the points text and the "Zz"
+    {34,  ANIMAL_Y + 140, -20, 0xFD20, 0x781F},  // orange 6 / purple 7 — left, below the "Zz"
+    {206, ANIMAL_Y + 180,  16, 0xF800, 0x07FF},  // red 6 / cyan 7 — bottom-right
 };
 static constexpr int SIX_SEVEN_COUNT = sizeof(SIX_SEVENS) / sizeof(SIX_SEVENS[0]);
 static constexpr int SIX_SEVEN_SPRITE_W = 44, SIX_SEVEN_SPRITE_H = 30;
 
-// "6-7" meme room theme (DIY-87): three "67" digit pairs, each digit its own color, each
+// "6-7" meme room theme (DIY-87): four "67" digit pairs, each digit its own color, each
 // pair tilted at its own angle, scattered on a black backdrop. TFT_eSPI's drawString() can't
 // rotate text directly, so each pair is drawn at 0 degrees into a small offscreen sprite and
 // then stamped onto the zone with pushRotated() — the standard TFT_eSPI technique for angled
@@ -2649,9 +2631,10 @@ static void drawSixSevenBackground(int x, int y, int w, int h) {
 struct Cloud { int16_t x, y; uint8_t r; };
 static constexpr Cloud SKY_CLOUDS[] = {
     {42,  ANIMAL_Y + 8,  8},    // top-left, small — tucked under the header, clear of the rainbow below it
-    {170, ANIMAL_Y + 15, 13},   // top-right, larger
-    {60,  ANIMAL_Y + 150, 9},   // bottom-left, small — kept clear of the cat's feet
-    {205, ANIMAL_Y + 140, 11},  // bottom-right
+    {126, ANIMAL_Y + 22, 13},   // top-center, larger — above the cat's ears, left of the Advent icon
+    {30,  ANIMAL_Y + 160, 10},  // left, beside the cat
+    {212, ANIMAL_Y + 98, 9},    // right, between the points text and the "Zz"
+    {208, ANIMAL_Y + 190, 12},  // bottom-right
 };
 static constexpr int SKY_CLOUD_COUNT = sizeof(SKY_CLOUDS) / sizeof(SKY_CLOUDS[0]);
 
@@ -2663,10 +2646,8 @@ static constexpr RainbowBand SKY_RAINBOW_BANDS[] = {
     {TFT_RED}, {0xFD20 /*orange*/}, {TFT_YELLOW}, {TFT_GREEN}, {0x001F /*blue*/}, {0x781F /*violet*/},
 };
 static constexpr int SKY_RAINBOW_BAND_COUNT = sizeof(SKY_RAINBOW_BANDS) / sizeof(SKY_RAINBOW_BANDS[0]);
-// Placed in the top-left corner of the zone — the only patch of open real estate: the badge
-// column claims the top-right (BADGE_COL_X=168 onward), and the meds/play + water/treat
-// buttons claim the bottom-left/bottom-right corners (see TREAT_X/PLAY_X/etc.), so a bow
-// centered lower-right (the original placement) rendered directly on top of the treat button.
+// Placed in the top-left corner of the zone: the badge column claims the top-right
+// (BADGE_COL_X=168 onward), and the left "Zz" marks start below it (ANIMAL_Y+67).
 // TFT_eSPI's drawArc() angle 0 is at 6 o'clock, sweeping clockwise (90=9 o'clock/left,
 // 180=12 o'clock/top, 270=3 o'clock/right) — 90..270 sweeps a half circle through the top,
 // i.e. a classic downward-opening arch (∩ shape).
@@ -2708,8 +2689,9 @@ static void drawSkyBackground(int x, int y, int w, int h) {
 struct Balloon { int16_t x, y; uint16_t color; };
 static constexpr Balloon BIRTHDAY_BALLOONS[] = {
     {50,  ANIMAL_Y + 30, C_BOW_MAGENTA},
-    {190, ANIMAL_Y + 22, C_BOW_BABY_BLUE},
-    {215, ANIMAL_Y + 70, C_BOW_LEMON_YELLOW},
+    {104, ANIMAL_Y + 20, C_BOW_BABY_BLUE},
+    {216, ANIMAL_Y + 90, C_BOW_LEMON_YELLOW},
+    {28,  ANIMAL_Y + 130, C_BOW_TANGERINE},
 };
 static constexpr int BIRTHDAY_BALLOON_COUNT = sizeof(BIRTHDAY_BALLOONS) / sizeof(BIRTHDAY_BALLOONS[0]);
 
@@ -2717,10 +2699,12 @@ static constexpr int BIRTHDAY_BALLOON_COUNT = sizeof(BIRTHDAY_BALLOONS) / sizeof
 // squares rather than a full particle system.
 struct Confetti { int16_t x, y; uint16_t color; };
 static constexpr Confetti BIRTHDAY_CONFETTI[] = {
-    {25, ANIMAL_Y + 100, C_BOW_LEMON_YELLOW}, {70, ANIMAL_Y + 15, C_BOW_APPLE_GREEN},
-    {110, ANIMAL_Y + 160, C_BOW_MAGENTA},     {150, ANIMAL_Y + 120, C_BOW_BABY_BLUE},
-    {230, ANIMAL_Y + 145, C_BOW_TANGERINE},   {15, ANIMAL_Y + 55, C_BOW_PURPLE},
-    {180, ANIMAL_Y + 165, C_BOW_LEMON_YELLOW}, {235, ANIMAL_Y + 10, C_BOW_APPLE_GREEN},
+    {25, ANIMAL_Y + 95, C_BOW_LEMON_YELLOW},  {72, ANIMAL_Y + 15, C_BOW_APPLE_GREEN},
+    {40, ANIMAL_Y + 205, C_BOW_MAGENTA},      {150, ANIMAL_Y + 14, C_BOW_TANGERINE},
+    {230, ANIMAL_Y + 150, C_BOW_TANGERINE},   {15, ANIMAL_Y + 55, C_BOW_PURPLE},
+    {190, ANIMAL_Y + 160, C_BOW_BABY_BLUE},   {235, ANIMAL_Y + 10, C_BOW_APPLE_GREEN},
+    {8, ANIMAL_Y + 180, C_BOW_APPLE_GREEN},   {205, ANIMAL_Y + 210, C_BOW_LEMON_YELLOW},
+    {132, ANIMAL_Y + 32, C_BOW_PURPLE},       {54, ANIMAL_Y + 165, C_BOW_LEMON_YELLOW},
 };
 static constexpr int BIRTHDAY_CONFETTI_COUNT = sizeof(BIRTHDAY_CONFETTI) / sizeof(BIRTHDAY_CONFETTI[0]);
 
@@ -2757,12 +2741,10 @@ static bool isHalloweenGhostShown();
 // so the bats and moon stay the focus.
 struct HauntedPoint { int16_t x, y; };
 static constexpr HauntedPoint HAUNTED_STARS[] = {
-    {95, 52}, {150, 48}, {60, 120}, {176, 72}, {20, 160}, {190, 168}, {108, 196},
+    {95, 52}, {150, 48}, {60, 120}, {176, 72}, {20, 110}, {190, 150}, {222, 196}, {12, 158}, {204, 218},
 };
 // Bat positions: the first crosses the moon (black on orange, the high-contrast one). The other
-// two sit in the only open sky left between the cat's ears and the zone's overlays: one left of
-// the left ear (clear of the boredom "Zz" column at x 48–70), one right of the right ear (above
-// the points text in the badge column).
+// two fly above the cat's ears, left of the badge column.
 static constexpr HauntedPoint HAUNTED_BATS[] = {
     {28, ANIMAL_Y + 34}, {76, ANIMAL_Y + 10}, {162, ANIMAL_Y + 10},
 };
@@ -2789,9 +2771,9 @@ static void drawBat(int x, int y) {
  * "Haunted Night" room theme (theme-week exclusive, COM-379), only owned while the Halloween
  * theme week is applied. It draws a deep purple sky with a few faint stars, a big orange moon
  * top-left (kept off the right-hand medal/points column), three bats and a dark hill along the
- * floor. A lit jack-o'-lantern sits in the bottom-left corner. On Oct 31 (or in the admin
- * Preview mode) it also draws a small white ghost on the left, between the moon and the Meds
- * button. That ghost is plain backdrop art, not an animation:
+ * floor, with a lit jack-o'-lantern in its bottom-left corner. On Oct 31 (or in the admin Preview
+ * mode) it also draws a small white ghost on the left, floating above the jack-o'-lantern. That
+ * ghost is plain backdrop art, not an animation:
  * checkThemeWeekTransition() forces one full backdrop repaint when it appears or disappears.
  * Uses the same setViewport/resetViewport clipping as drawStarryNightBackground(), so it can
  * draw the whole scene on every small erase and only the requested slice reaches the screen.
@@ -2816,34 +2798,28 @@ static void drawHauntedNightBackground(int x, int y, int w, int h) {
 
     for (const HauntedPoint& b : HAUNTED_BATS) drawBat(b.x, b.y);
 
-    // Two overlapping hill silhouettes along the floor. Their lower halves fall past the zone
-    // and the viewport clips them.
-    tft.fillEllipse(60, ANIMAL_Y + 182, 90, 20, C_HAUNTED_HILL);
-    tft.fillEllipse(210, ANIMAL_Y + 186, 70, 18, C_HAUNTED_HILL);
+    // Two overlapping hills along the floor, tall enough for the cat to stand on. Their lower
+    // halves fall past the zone and the viewport clips them.
+    tft.fillEllipse(60, ANIMAL_Y + 228, 100, 38, C_HAUNTED_HILL);
+    tft.fillEllipse(200, ANIMAL_Y + 232, 90, 36, C_HAUNTED_HILL);
 
-    // Jack-o'-lantern, bottom-left on the hill: stem, ridged body, glowing triangle eyes and a
-    // wide mouth with two teeth. Deliberately night-only: it sits behind the Play button
-    // (PLAY_X/PLAY_Y), which covers it whenever the action buttons are showing. It only
-    // appears in the sleep-window peek scene (peekingAsleep), where drawAnimal() skips the
-    // buttons. There's no free floor spot that clears the buttons and name label, and the user
-    // chose to keep it as a night touch rather than move or drop it (COM-379).
-    tft.fillRect(28, ANIMAL_Y + 139, 4, 5, C_PUMPKIN_STEM);
-    tft.fillEllipse(30, ANIMAL_Y + 154, 15, 11, C_PUMPKIN);
-    tft.drawLine(24, ANIMAL_Y + 145, 23, ANIMAL_Y + 163, C_PUMPKIN_RIDGE);
-    tft.drawLine(36, ANIMAL_Y + 145, 37, ANIMAL_Y + 163, C_PUMPKIN_RIDGE);
-    tft.fillTriangle(21, ANIMAL_Y + 152, 27, ANIMAL_Y + 152, 24, ANIMAL_Y + 147, C_CANDLE_GLOW);
-    tft.fillTriangle(33, ANIMAL_Y + 152, 39, ANIMAL_Y + 152, 36, ANIMAL_Y + 147, C_CANDLE_GLOW);
-    tft.fillTriangle(20, ANIMAL_Y + 157, 40, ANIMAL_Y + 157, 30, ANIMAL_Y + 163, C_CANDLE_GLOW);
-    tft.fillRect(26, ANIMAL_Y + 157, 3, 2, C_PUMPKIN);
-    tft.fillRect(32, ANIMAL_Y + 157, 3, 2, C_PUMPKIN);
+    // Jack-o'-lantern, bottom-left on the hill, clear of the name label (x >= 55): stem, ridged
+    // body, glowing triangle eyes and a wide mouth with two teeth. Until COM-887 the Play button
+    // covered it, so it only showed at night.
+    tft.fillRect(28, ANIMAL_Y + 186, 4, 5, C_PUMPKIN_STEM);
+    tft.fillEllipse(30, ANIMAL_Y + 201, 15, 11, C_PUMPKIN);
+    tft.drawLine(24, ANIMAL_Y + 192, 23, ANIMAL_Y + 210, C_PUMPKIN_RIDGE);
+    tft.drawLine(36, ANIMAL_Y + 192, 37, ANIMAL_Y + 210, C_PUMPKIN_RIDGE);
+    tft.fillTriangle(21, ANIMAL_Y + 199, 27, ANIMAL_Y + 199, 24, ANIMAL_Y + 194, C_CANDLE_GLOW);
+    tft.fillTriangle(33, ANIMAL_Y + 199, 39, ANIMAL_Y + 199, 36, ANIMAL_Y + 194, C_CANDLE_GLOW);
+    tft.fillTriangle(20, ANIMAL_Y + 204, 40, ANIMAL_Y + 204, 30, ANIMAL_Y + 210, C_CANDLE_GLOW);
+    tft.fillRect(26, ANIMAL_Y + 204, 3, 2, C_PUMPKIN);
+    tft.fillRect(32, ANIMAL_Y + 204, 3, 2, C_PUMPKIN);
 
     if (isHalloweenGhostShown()) {
         // Ghost: round head, a body block and a three-bump hem, with hollow eyes and an "o" mouth.
-        // Left side, in the open sky between the moon (bottom y=ANIMAL_Y+52) and the Meds
-        // button (top y=MEDS_Y, shown while sick): spans x 23–45, y ANIMAL_Y+61..+90, clear
-        // of the "Zz" column (x>=48), the left sparkle (x>=61) and the whiskers (x>=74).
-        // It used to sit on the right, where the always-on Water button covered it.
-        const int gx = 34, gy = ANIMAL_Y + 76;
+        // Left side, between the "Zz" marks and the hill: spans x 23–45, y ANIMAL_Y+116..+145.
+        const int gx = 34, gy = ANIMAL_Y + 131;
         tft.fillCircle(gx, gy - 4, 11, C_GHOST);
         tft.fillRect(gx - 11, gy - 4, 23, 14, C_GHOST);
         tft.fillCircle(gx - 7, gy + 10, 4, C_GHOST);
@@ -2859,36 +2835,35 @@ static void drawHauntedNightBackground(int x, int y, int w, int h) {
 
 // Hogwarts at Night (COM-378) castle towers, left to right. Each is a rect from `top` down to the
 // curtain wall at HOGWARTS_WALL_Y, capped by a pointed roof `roofH` tall that overhangs the
-// walls by 2px. The two tall towers fill the only floor-level gaps no overlay ever covers, between
-// the side buttons and the cat's clear rect (x 56–69 and 171–184). Every roof in the right-hand
-// badge column (x>=168) stays below y=112, and the right turret stays right of the right-hand
-// "Zz" (x<=210), since both print text over a bgColor box that would show against black.
+// walls by 2px. The two tall towers stand in the floor-level gaps beside the cat's clear rect
+// (x 56–69 and 171–184). Both turrets stay clear of the "Zz" marks (x 48–70 and 188–210), which
+// print text over a bgColor box that would show against black.
 struct HogwartsTower { uint8_t x, top, w, roofH; };
 static constexpr HogwartsTower HOGWARTS_TOWERS[] = {
-    {30,  118, 14, 20},  // left turret, peeks over the Meds button
-    {57,  124, 12, 24},  // left tall tower
-    {84,  118, 72, 26},  // great hall, mostly behind the cat
-    {92,  96,  12, 26},  // keep towers either side of the hall roof, behind the cat's head
-    {136, 96,  12, 26},
-    {172, 130, 12, 16},  // right tall tower
-    {214, 128, 14, 16},  // right turret, peeks over the Water button
+    {30,  168, 14, 20},  // left turret
+    {57,  174, 12, 24},  // left tall tower
+    {84,  168, 72, 26},  // great hall, mostly behind the cat
+    {92,  146, 12, 26},  // keep towers either side of the hall roof, behind the cat's head
+    {136, 146, 12, 26},
+    {172, 180, 12, 16},  // right tall tower
+    {214, 178, 14, 16},  // right turret
 };
-static constexpr int HOGWARTS_WALL_Y = ANIMAL_Y + 120;  // top of the curtain wall; the lake starts at ANIMAL_Y+148
+static constexpr int HOGWARTS_WALL_Y = ANIMAL_Y + 170;  // top of the curtain wall
 static constexpr int HOGWARTS_LAKE_Y = ANIMAL_Y + ANIMAL_H - 27;  // = the name label strip, flat C_HOGWARTS_SKY
 
 // Lit windows, 3x4 px each. The first HOGWARTS_FLICKER_WINDOWS entries are the ones that may
 // flicker: they sit only where nothing is ever drawn over the backdrop while the animation runs
-// (the tall towers' gaps, and the turret tops above the Meds/Water buttons), because the flicker
+// (the tall towers' gaps and the turret tops), because the flicker
 // repaints them straight through zoneFillRect() and would otherwise erase whatever was on top.
 struct HogwartsWindow { uint8_t x, y; };
 static constexpr HogwartsWindow HOGWARTS_WINDOWS[] = {
-    {61, 132}, {61, 146}, {61, 170},     // left tall tower
-    {176, 138}, {176, 150}, {176, 170},  // right tall tower
-    {35, 124}, {219, 130},               // turret tops
+    {61, 182}, {61, 196}, {61, 220},     // left tall tower
+    {176, 188}, {176, 200}, {176, 220},  // right tall tower
+    {35, 174}, {219, 180},               // turret tops
     // Static from here on.
-    {96, 104}, {140, 104},
-    {90, 126}, {102, 126}, {136, 126}, {148, 126}, {90, 142}, {148, 142},
-    {14, 170}, {44, 170}, {200, 170}, {226, 170},
+    {96, 154}, {140, 154},
+    {90, 176}, {102, 176}, {136, 176}, {148, 176}, {90, 192}, {148, 192},
+    {14, 220}, {44, 220}, {200, 220}, {226, 220},
 };
 static constexpr int HOGWARTS_WINDOW_COUNT = sizeof(HOGWARTS_WINDOWS) / sizeof(HOGWARTS_WINDOWS[0]);
 static constexpr int HOGWARTS_FLICKER_WINDOWS = 8;
@@ -2897,8 +2872,8 @@ static constexpr uint8_t HOGWARTS_NO_WINDOW = 0xFF;
 
 // Shooting star path: the head starts at (X0, Y0) and moves DX left and DY down per frame, with a
 // tail line TAIL_DX right and TAIL_DY up from it. The whole path stays in the open sky top-left
-// (x 6–62, y 42–65): above the left "Zz" marks (y>=57 only from x 48), left of the cat's clear
-// rect (x>=70), and above the moon.
+// (x 6–62, y 42–65): above the left "Zz" marks (y>=107), left of the cat's clear rect (x>=70),
+// and above the moon.
 static constexpr int HOGWARTS_STAR_X0 = 46, HOGWARTS_STAR_Y0 = ANIMAL_Y + 8;
 static constexpr int HOGWARTS_STAR_DX = 5, HOGWARTS_STAR_DY = 2;
 static constexpr int HOGWARTS_STAR_TAIL_DX = 10, HOGWARTS_STAR_TAIL_DY = 4;
@@ -2912,8 +2887,8 @@ static int8_t  hogwartsStarFrame  = -1;                  // shooting-star frame,
 /**
  * "Hogwarts at Night" room theme (legendary, COM-378): a navy sky with stars and a moon, and a
  * black castle silhouette (curtain wall, towers, pointed roofs) with warm lit windows standing on
- * a lake. The lake is the same flat navy as the sky and the theme's bgColor, because the cat's
- * name label sits on it and erases its glyph cells with bgColor. Uses the same
+ * a lake. The lake is the same flat navy as the sky and the theme's bgColor, so the cat's
+ * name label reads clearly on it. Uses the same
  * setViewport/resetViewport clipping as drawStarryNightBackground(), so it can draw the whole
  * scene on every small erase and only the requested slice reaches the screen. It also draws the
  * current animation state (a dark window, the shooting star in flight), so the frequent small
@@ -2928,13 +2903,14 @@ static void drawHogwartsNightBackground(int x, int y, int w, int h) {
     tft.setViewport(x, y, w, h, false);
     tft.fillRect(x, y, w, h, C_HOGWARTS_SKY);
 
-    // Same fixed star field as Starry Night; the castle covers the lower ones.
+    // Same fixed star field as Starry Night, minus the stars that would land on the lake.
     for (const Star& s : STARRY_NIGHT_STARS) {
+        if (s.y >= HOGWARTS_WALL_Y) continue;
         if (s.r == 0) tft.drawPixel(s.x, s.y, TFT_WHITE);
         else          tft.fillCircle(s.x, s.y, s.r, TFT_WHITE);
     }
 
-    // Moon, left of the "Zz" column and below the shooting star's path.
+    // Moon, below the shooting star's path.
     tft.fillCircle(16, ANIMAL_Y + 42, 8, 0xFFDB);
     tft.fillCircle(13, ANIMAL_Y + 39, 2, 0xEF7A);
 
@@ -3023,33 +2999,29 @@ static void updateHogwartsNightAnim(unsigned long now) {
 }
 
 // Haunted Pumpkin Patch (COM-503) layout. The ground (hills, house, lanterns) is black down to
-// PUMPKIN_PATCH_MIST_Y, and everything below it is flat C_PUMPKIN_PATCH_SKY, because the cat's
-// name label sits there and erases its glyph cells with bgColor. The same goes for the other
-// text overlays, so the badge column (x>=168, y<=110), both "Zz" columns (x 48–70, y 57–91 and
-// x 188–210, y 114–128) are left as plain sky: the moon and house stay left of x=48, and every
-// hill crest is below y=134.
-static constexpr int PUMPKIN_PATCH_GROUND_Y = ANIMAL_Y + 125;
+// PUMPKIN_PATCH_MIST_Y, and everything below it is flat C_PUMPKIN_PATCH_SKY behind the cat's name.
+// The other text overlays erase their glyph cells with bgColor, so the badge column (x>=168,
+// y<=110) and both "Zz" columns (x 48–70, y 107–141 and x 188–210, y 164–178) are left as plain
+// sky: the moon and house stay left of x=48, and the hills stay below those marks.
+static constexpr int PUMPKIN_PATCH_GROUND_Y = ANIMAL_Y + 175;
 static constexpr int PUMPKIN_PATCH_MIST_Y   = ANIMAL_Y + ANIMAL_H - 27;  // = the name label strip
-static constexpr int PUMPKIN_PATCH_MOON_X = 22, PUMPKIN_PATCH_MOON_Y = ANIMAL_Y + 38, PUMPKIN_PATCH_MOON_R = 22;
+static constexpr int PUMPKIN_PATCH_MOON_X = 22, PUMPKIN_PATCH_MOON_Y = ANIMAL_Y + 68, PUMPKIN_PATCH_MOON_R = 22;
 
 struct PumpkinPatchPoint { uint8_t x, y; };
 static constexpr PumpkinPatchPoint PUMPKIN_PATCH_STARS[] = {
-    {52, 46}, {64, 52}, {60, 104}, {44, 118}, {176, 128}, {226, 122}, {90, 48}, {150, 46},
+    {52, 46}, {64, 72}, {16, 62}, {36, 78}, {176, 158}, {226, 152}, {96, 60}, {144, 52}, {222, 122}, {58, 150},
 };
 static constexpr uint8_t PUMPKIN_PATCH_FOG_X[] = {14, 62, 104, 140, 177, 226};
 
 // Jack-o'-lanterns along the floor, as an ellipse centre and radii. The first
-// PUMPKIN_PATCH_FLICKERS are the small ones whose faces flicker: they sit in the only floor-level
-// gaps no overlay ever covers, between the side buttons and the cat's clear rect (x 55–69 and
-// 170–184, which they fill), below the side sparkles (y<=121) and above the name strip. The flicker redraws their
-// faces straight to the screen, which would draw over anything placed on top. The two big corner
-// ones are static and sit where the Play/Treat (and Water) buttons go, so they're only drawn in
-// the sleep-window peek scene, which hides the buttons. During the day the buttons would leave
-// just a cut-off sliver of each showing.
+// PUMPKIN_PATCH_FLICKERS are the small ones whose faces flicker: they sit in the floor-level gaps
+// beside the cat's clear rect (x 55–69 and 170–184), below the side sparkles (y<=171) and above the
+// name strip. The flicker redraws their faces straight to the screen, which would draw over
+// anything placed on top. The two big corner ones are static.
 struct PumpkinPatchLantern { uint8_t x, y, rx, ry; };
 static constexpr PumpkinPatchLantern PUMPKIN_PATCH_LANTERNS[] = {
-    {62, 180, 7, 6}, {177, 180, 7, 6},
-    {30, 176, 13, 10}, {210, 176, 13, 10},
+    {62, 230, 7, 6}, {177, 230, 7, 6},
+    {30, 224, 13, 10}, {210, 224, 13, 10},
 };
 static constexpr int PUMPKIN_PATCH_LANTERN_COUNT = sizeof(PUMPKIN_PATCH_LANTERNS) / sizeof(PUMPKIN_PATCH_LANTERNS[0]);
 static constexpr int PUMPKIN_PATCH_FLICKERS = 2;
@@ -3057,11 +3029,11 @@ static_assert(PUMPKIN_PATCH_FLICKERS <= 8, "pumpkinDimMask is uint8_t");
 
 // Bat path: the body starts at (X0, Y0), just off the left edge, and moves DX right and DY up per
 // frame, across the moon and out through the top of the zone. While it's level with the left
-// "Zz" marks (y 57–91) its wingtips stay left of x=48, and it never comes near the cat's clear
-// rect (x>=70).
-static constexpr int PUMPKIN_BAT_X0 = -8, PUMPKIN_BAT_Y0 = ANIMAL_Y + 60;
+// "Zz" marks (y 107–141) its wingtips stay left of x=48, and by the time it reaches the cat's clear
+// rect (x>=70) it's above it (y<86).
+static constexpr int PUMPKIN_BAT_X0 = -8, PUMPKIN_BAT_Y0 = ANIMAL_Y + 90;
 static constexpr int PUMPKIN_BAT_DX = 5, PUMPKIN_BAT_DY = 6;
-static constexpr int PUMPKIN_BAT_FRAMES = 11;
+static constexpr int PUMPKIN_BAT_FRAMES = 17;
 static constexpr unsigned long PUMPKIN_BAT_FRAME_MS = 120;
 static constexpr int PUMPKIN_BAT_HALF_W = 11;  // drawBat()'s half-width; its height runs y-5..y+4
 
@@ -3107,8 +3079,7 @@ static void drawJackOLanternFace(const PumpkinPatchLantern& l, uint16_t face) {
  * "Haunted Pumpkin Patch" room theme (legendary, COM-503, sold only in October): a purple-black
  * sky with faint stars and a big orange full moon, a crooked haunted house on the left hill in
  * front of the moon, black hills along the floor with low fog, and a row of jack-o'-lanterns.
- * Below the hills the floor is the same flat purple as the sky and bgColor, because the cat's
- * name label sits there. Uses the same setViewport/resetViewport clipping as
+ * Below the hills the floor is the same flat purple as the sky, behind the cat's name label. Uses the same setViewport/resetViewport clipping as
  * drawStarryNightBackground(), and draws the current animation state (the guttering faces, the
  * bat in flight), so the frequent small erases elsewhere in the zone agree with it.
  *
@@ -3124,33 +3095,33 @@ static void drawPumpkinPatchBackground(int x, int y, int w, int h) {
     for (const PumpkinPatchPoint& s : PUMPKIN_PATCH_STARS) tft.drawPixel(s.x, s.y, C_HAUNTED_STAR);
 
     tft.fillCircle(PUMPKIN_PATCH_MOON_X, PUMPKIN_PATCH_MOON_Y, PUMPKIN_PATCH_MOON_R, C_HAUNTED_MOON);
-    tft.fillCircle(14, ANIMAL_Y + 30, 4, C_HAUNTED_CRATER);
-    tft.fillCircle(30, ANIMAL_Y + 26, 3, C_HAUNTED_CRATER);
-    tft.fillCircle(26, ANIMAL_Y + 44, 2, C_HAUNTED_CRATER);
+    tft.fillCircle(14, ANIMAL_Y + 60, 4, C_HAUNTED_CRATER);
+    tft.fillCircle(30, ANIMAL_Y + 56, 3, C_HAUNTED_CRATER);
+    tft.fillCircle(26, ANIMAL_Y + 74, 2, C_HAUNTED_CRATER);
 
     // Crooked haunted house on the left hill, silhouetted against the lower half of the moon: a
-    // leaning roof and chimney, and a tower with a bent spire. The Meds button (shown while sick)
-    // covers its base.
-    tft.fillRect(6, ANIMAL_Y + 68, 24, 30, C_PUMPKIN_PATCH_LAND);
-    tft.fillTriangle(3, ANIMAL_Y + 69, 33, ANIMAL_Y + 67, 15, ANIMAL_Y + 46, C_PUMPKIN_PATCH_LAND);
-    tft.fillRect(9, ANIMAL_Y + 54, 3, 8, C_PUMPKIN_PATCH_LAND);
-    tft.fillRect(10, ANIMAL_Y + 51, 3, 4, C_PUMPKIN_PATCH_LAND);
-    tft.fillRect(28, ANIMAL_Y + 58, 9, 40, C_PUMPKIN_PATCH_LAND);
-    tft.fillTriangle(26, ANIMAL_Y + 59, 39, ANIMAL_Y + 58, 36, ANIMAL_Y + 42, C_PUMPKIN_PATCH_LAND);
-    tft.fillRect(10, ANIMAL_Y + 76, 4, 5, C_CANDLE_GLOW);
-    tft.fillRect(21, ANIMAL_Y + 77, 4, 5, C_CANDLE_GLOW);
-    tft.fillRect(31, ANIMAL_Y + 66, 3, 4, C_CANDLE_GLOW);
+    // leaning roof and chimney, and a tower with a bent spire.
+    tft.fillRect(6, ANIMAL_Y + 98, 24, 30, C_PUMPKIN_PATCH_LAND);
+    tft.fillTriangle(3, ANIMAL_Y + 99, 33, ANIMAL_Y + 97, 15, ANIMAL_Y + 76, C_PUMPKIN_PATCH_LAND);
+    tft.fillRect(9, ANIMAL_Y + 84, 3, 8, C_PUMPKIN_PATCH_LAND);
+    tft.fillRect(10, ANIMAL_Y + 81, 3, 4, C_PUMPKIN_PATCH_LAND);
+    tft.fillRect(28, ANIMAL_Y + 88, 9, 40, C_PUMPKIN_PATCH_LAND);
+    tft.fillTriangle(26, ANIMAL_Y + 89, 39, ANIMAL_Y + 88, 36, ANIMAL_Y + 72, C_PUMPKIN_PATCH_LAND);
+    tft.fillRect(10, ANIMAL_Y + 106, 4, 5, C_CANDLE_GLOW);
+    tft.fillRect(21, ANIMAL_Y + 107, 4, 5, C_CANDLE_GLOW);
+    tft.fillRect(31, ANIMAL_Y + 96, 3, 4, C_CANDLE_GLOW);
 
     // Hills, then a solid ground band down to the mist strip. The center hill is behind the cat.
-    tft.fillEllipse(24, ANIMAL_Y + 110, 40, 16, C_PUMPKIN_PATCH_LAND);
-    tft.fillEllipse(120, ANIMAL_Y + 128, 80, 18, C_PUMPKIN_PATCH_LAND);
-    tft.fillEllipse(205, ANIMAL_Y + 118, 45, 12, C_PUMPKIN_PATCH_LAND);
+    tft.fillEllipse(22, ANIMAL_Y + 175, 46, 50, C_PUMPKIN_PATCH_LAND);
+    tft.fillEllipse(120, ANIMAL_Y + 178, 80, 18, C_PUMPKIN_PATCH_LAND);
+    tft.fillEllipse(205, ANIMAL_Y + 172, 50, 18, C_PUMPKIN_PATCH_LAND);
     tft.fillRect(0, PUMPKIN_PATCH_GROUND_Y, 240, PUMPKIN_PATCH_MIST_Y - PUMPKIN_PATCH_GROUND_Y, C_PUMPKIN_PATCH_LAND);
+    // The left hill is tall enough to reach below the ground, so cut it off at the mist.
+    tft.fillRect(0, PUMPKIN_PATCH_MIST_Y, 240, ANIMAL_Y + ANIMAL_H - PUMPKIN_PATCH_MIST_Y, C_PUMPKIN_PATCH_SKY);
 
     for (uint8_t fx : PUMPKIN_PATCH_FOG_X) tft.fillEllipse(fx, PUMPKIN_PATCH_MIST_Y - 3, 10, 2, C_PUMPKIN_PATCH_FOG);
 
     for (int i = 0; i < PUMPKIN_PATCH_LANTERN_COUNT; i++) {
-        if (i >= PUMPKIN_PATCH_FLICKERS && !peekingAsleep) continue;  // corner lanterns: peek scene only
         const PumpkinPatchLantern& l = PUMPKIN_PATCH_LANTERNS[i];
         tft.fillRect(l.x - 1, l.y - l.ry - 3, 3, 4, C_PUMPKIN_STEM);
         tft.fillEllipse(l.x, l.y, l.rx, l.ry, C_PUMPKIN);
@@ -3173,7 +3144,7 @@ static void drawPumpkinPatchBackground(int x, int y, int w, int h) {
  * Advances Haunted Pumpkin Patch's two animations, called every awake loop() tick. Each small
  * flicker lantern gutters on its own timer, dim for 80–400 ms and then lit for 0.8–4 s, by
  * redrawing just its face. Every 30–60 s a bat flaps up across the moon and out through the top
- * of the zone, one frame per PUMPKIN_BAT_FRAME_MS (about 1.3 s in all); the first one comes
+ * of the zone, one frame per PUMPKIN_BAT_FRAME_MS (about 2 s in all); the first one comes
  * 10–30 s after the theme is equipped or the peek scene ends. Both stay in spots
  * nothing is drawn over, so nothing else needs a redraw. The state resets while another theme is
  * equipped, and the sleep-window peek scene, which stays static, drops a bat in flight and
@@ -3184,19 +3155,12 @@ static void drawPumpkinPatchBackground(int x, int y, int w, int h) {
 static void updatePumpkinPatchAnim(unsigned long now) {
     static unsigned long nextFlickerMs[PUMPKIN_PATCH_FLICKERS] = {};
     static unsigned long nextBatMs = 0, nextBatFrameMs = 0;
-    static bool started = false, wasPeeking = false;
+    static bool started = false;
     if (equippedRoomThemeIndex() != ROOM_THEME_IDX_PUMPKIN_PATCH) {
         pumpkinDimMask = 0;
         pumpkinBatFrame = -1;
         started = false;
-        wasPeeking = peekingAsleep;
         return;
-    }
-    // The corner lanterns are only drawn in the peek scene, so entering or leaving it repaints
-    // the whole backdrop once to add or remove them.
-    if (peekingAsleep != wasPeeking) {
-        wasPeeking = peekingAsleep;
-        dirty.animal = dirty.animalBg = true;
     }
     if (peekingAsleep) {
         if (pumpkinBatFrame >= 0 || pumpkinDimMask != 0) {
@@ -3247,21 +3211,21 @@ static void updatePumpkinPatchAnim(unsigned long now) {
 static bool isChristmasPresentsShown();
 
 // Christmas Night (COM-636) tree, centred at x=CHRISTMAS_TREE_X in the left column. Three stacked
-// tiers, each {apex dy, base dy, base half-width} relative to ANIMAL_Y. The tree stays at x<=46,
-// left of the boredom "Zz" column (x 48–70, y ANIMAL_Y+17..+51), and its trunk and snow mound
-// end above the Meds button (MEDS_Y = ANIMAL_Y+96), so nothing ever covers it.
-static constexpr int CHRISTMAS_TREE_X = 26;
+// tiers, each {apex dy, base dy, base half-width}. Every dy of the tree and what hangs on it or
+// stands under it is from CHRISTMAS_TREE_Y. The tree stays at x<=46, left of the boredom "Zz"
+// column (x 48–70, y ANIMAL_Y+67..+101), and of the sparkles and stuffies beside the cat.
+static constexpr int CHRISTMAS_TREE_X = 26, CHRISTMAS_TREE_Y = ANIMAL_Y + 100;
 struct ChristmasTier { int8_t apexDy, baseDy, halfW; };
 static constexpr ChristmasTier CHRISTMAS_TREE_TIERS[] = {
     {12, 40, 12}, {26, 60, 16}, {42, 82, 20},
 };
-// Light bulbs on the tree: x, dy from ANIMAL_Y. Colors cycle through CHRISTMAS_BULB_COLORS.
+// Light bulbs on the tree: x, dy from CHRISTMAS_TREE_Y. Colors cycle through CHRISTMAS_BULB_COLORS.
 struct ChristmasPoint { int16_t x, dy; };
 static constexpr ChristmasPoint CHRISTMAS_TREE_BULBS[] = {
     {23, 30}, {30, 36}, {18, 48}, {29, 44}, {35, 55}, {13, 70}, {24, 63}, {37, 73}, {28, 78},
 };
 static constexpr uint16_t CHRISTMAS_BULB_COLORS[] = {TFT_RED, C_XMAS_GOLD, C_XMAS_BULB_BLUE, TFT_WHITE};
-// Where each Advent calendar ornament hangs (COM-655): its centre as x, dy from ANIMAL_Y, indexed
+// Where each Advent calendar ornament hangs (COM-655): its centre as x, dy from CHRISTMAS_TREE_Y, indexed
 // by ornament (advent::ORNAMENT_COUNT). Each is 7×7 px with every drawn pixel inside the tiers
 // (checked by rasterising them against CHRISTMAS_TREE_TIERS), at least a pixel clear of every
 // CHRISTMAS_TREE_BULBS bulb and the star, left of the "Zz" column (x <= 46) and above the Dec 25
@@ -3279,34 +3243,32 @@ static bool isAdventOrnamentHung(int k) {
     return ownsAdventCalendar() && advent::isOpened(configMgr.config().adventOpened, advent::ornamentDoor(k));
 }
 
-// A tree's stacked tiers, centred at x=tx, each with its right half shaded. Shared by Christmas
-// Night's tree and Cozy Fireplace's mantel tree.
+// A tree's stacked tiers, centred at x=tx with their dy values from topY, each with its right half
+// shaded. Shared by Christmas Night's tree and Cozy Fireplace's mantel tree.
 template <size_t N>
-static void drawTreeTiers(int tx, const ChristmasTier (&tiers)[N]) {
+static void drawTreeTiers(int tx, int topY, const ChristmasTier (&tiers)[N]) {
     for (const ChristmasTier& t : tiers) {
-        int ay = ANIMAL_Y + t.apexDy, by = ANIMAL_Y + t.baseDy;
+        int ay = topY + t.apexDy, by = topY + t.baseDy;
         tft.fillTriangle(tx, ay, tx - t.halfW, by, tx + t.halfW, by, C_XMAS_TREE);
         tft.fillTriangle(tx, ay, tx, by, tx + t.halfW, by, C_XMAS_TREE_DARK);
     }
 }
 
 // Snowflakes: x, dy from ANIMAL_Y, and whether it's a big 5x5 one (else a 3x3 one). Placed only in
-// sky nothing prints text over: clear of both "Zz" boxes (left x 48–70 y +17..+51, right x
-// 188–210 y +74..+88), the badge column (x>=168, y +0..+70) and the name strip (y>=+148).
+// sky nothing prints text over: clear of both "Zz" boxes (left x 48–70 y +67..+101, right x
+// 188–210 y +124..+138), the badge column (x>=168, y +0..+70) and the snowy ground (y>=+186).
 struct ChristmasFlake { int16_t x, dy; bool big; };
 static constexpr ChristmasFlake CHRISTMAS_FLAKES[] = {
-    {8, 24, true}, {44, 30, false}, {6, 56, false}, {52, 62, true}, {60, 86, false},
-    {112, 14, false}, {176, 80, true}, {226, 78, false}, {214, 92, true}, {178, 102, false},
-    {62, 130, false}, {178, 132, true}, {64, 142, false}, {176, 142, false},
+    {10, 34, true}, {36, 50, false}, {8, 68, false}, {40, 84, true}, {60, 54, false}, {58, 116, true},
+    {62, 152, false}, {96, 34, false}, {130, 28, true}, {156, 40, false}, {180, 86, true}, {226, 82, false},
+    {202, 108, false}, {230, 122, true}, {178, 148, false}, {222, 156, false}, {200, 168, true},
 };
 
 /**
  * "Christmas Night" room theme (theme-week exclusive, COM-636), only owned while the Christmas
  * theme week is applied. It draws a navy night sky with static snowflakes, a string of coloured
- * lights hanging across the top (mostly behind the cat's head), and a lit tree with a gold star
- * standing on a small snow mound in the left column. The strip behind the
- * cat's name stays plain sky, since the label erases its glyph cells with bgColor. On Dec 25 (or
- * in the admin Preview mode) presents sit at the foot of the tree, above the Meds button; like
+ * lights hanging across the top, and a lit tree with a gold star standing on snowy ground in the
+ * left column. On Dec 25 (or in the admin Preview mode) presents sit at the foot of the tree; like
  * Halloween's ghost they're plain backdrop art, and checkThemeWeekTransition() repaints the
  * backdrop once when they appear or disappear. Uses the same setViewport/resetViewport clipping
  * as drawStarryNightBackground(), so it can draw the whole scene on every small erase.
@@ -3326,10 +3288,10 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
         tft.drawFastVLine(f.x, fy - r, 2 * r + 1, TFT_WHITE);
     }
 
-    // String of lights sagging from x=40 to x=157 (well left of the badge column at x>=168), with a bulb
+    // String of lights sagging from x=4 to x=157 (well left of the badge column at x>=168), with a bulb
     // hanging under each joint.
     {
-        const int x0 = 40, x1 = 157, step = 9, sag = 8;
+        const int x0 = 4, x1 = 157, step = 9, sag = 10;
         const int mid = (x0 + x1) / 2, half = (x1 - x0) / 2;
         int px = x0, py = ANIMAL_Y + 2, n = 0;
         for (int lx = x0 + step; lx <= x1; lx += step) {
@@ -3342,66 +3304,67 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
         }
     }
 
-    // A small, flat snow mound for the tree to stand on, spanning ANIMAL_Y+89..+95 so it ends
-    // above the Meds button (MEDS_Y = ANIMAL_Y+96) and never shows in its rounded corners.
-    // There's deliberately no snow behind the buttons: any drift there reads as a white box
-    // framing each button (COM-636's first on-device try).
-    tft.fillEllipse(CHRISTMAS_TREE_X, ANIMAL_Y + 92, 26, 3, C_XMAS_SNOW);
+    // Snowy ground. Dusk blue rather than white, so a white cat's feet and the name label still
+    // show against it.
+    tft.fillEllipse(50, ANIMAL_Y + 224, 110, 36, C_XMAS_DRIFT);
+    tft.fillEllipse(190, ANIMAL_Y + 226, 100, 34, C_XMAS_DRIFT);
+    // A brighter mound at the foot of the tree.
+    tft.fillEllipse(CHRISTMAS_TREE_X, CHRISTMAS_TREE_Y + 92, 26, 4, C_XMAS_SNOW);
 
     // Tree: trunk, then each tier with its right half shaded, then the bulbs and the star.
     const int tx = CHRISTMAS_TREE_X;
-    tft.fillRect(tx - 3, ANIMAL_Y + 82, 7, 9, C_XMAS_TRUNK);
-    drawTreeTiers(tx, CHRISTMAS_TREE_TIERS);
+    tft.fillRect(tx - 3, CHRISTMAS_TREE_Y + 82, 7, 9, C_XMAS_TRUNK);
+    drawTreeTiers(tx, CHRISTMAS_TREE_Y, CHRISTMAS_TREE_TIERS);
     int n = 0;
     for (const ChristmasPoint& b : CHRISTMAS_TREE_BULBS) {
-        tft.fillCircle(b.x, ANIMAL_Y + b.dy, 1, CHRISTMAS_BULB_COLORS[n++ % 4]);
+        tft.fillCircle(b.x, CHRISTMAS_TREE_Y + b.dy, 1, CHRISTMAS_BULB_COLORS[n++ % 4]);
     }
-    tft.fillTriangle(tx, ANIMAL_Y + 4, tx - 5, ANIMAL_Y + 13, tx + 5, ANIMAL_Y + 13, C_XMAS_GOLD);
-    tft.fillTriangle(tx, ANIMAL_Y + 16, tx - 5, ANIMAL_Y + 7, tx + 5, ANIMAL_Y + 7, C_XMAS_GOLD);
+    tft.fillTriangle(tx, CHRISTMAS_TREE_Y + 4, tx - 5, CHRISTMAS_TREE_Y + 13, tx + 5, CHRISTMAS_TREE_Y + 13, C_XMAS_GOLD);
+    tft.fillTriangle(tx, CHRISTMAS_TREE_Y + 16, tx - 5, CHRISTMAS_TREE_Y + 7, tx + 5, CHRISTMAS_TREE_Y + 7, C_XMAS_GOLD);
 
     // Advent calendar ornaments (COM-655), one per ornament door opened this year. Opening one
     // happens on the calendar's own screen, whose close repaints the whole backdrop.
     for (int k = 0; k < advent::ORNAMENT_COUNT; k++) {
         if (!isAdventOrnamentHung(k)) continue;
-        drawAdventOrnament(tft, k, ADVENT_TREE_ORNAMENTS[k].x, ANIMAL_Y + ADVENT_TREE_ORNAMENTS[k].dy, 1);
+        drawAdventOrnament(tft, k, ADVENT_TREE_ORNAMENTS[k].x, CHRISTMAS_TREE_Y + ADVENT_TREE_ORNAMENTS[k].dy, 1);
     }
 
     if (isChristmasPresentsShown()) {
-        // Three presents at the foot of the tree, bottoms at ANIMAL_Y+93, above the Meds
-        // button (ANIMAL_Y+96) and left of the "Zz" column, so nothing ever covers them.
-        tft.fillRect(4, ANIMAL_Y + 82, 13, 11, C_SANTA_RED);           // red box, gold ribbon
-        tft.fillRect(9, ANIMAL_Y + 82, 3, 11, C_XMAS_GOLD);
-        tft.fillRect(4, ANIMAL_Y + 86, 13, 2, C_XMAS_GOLD);
-        tft.fillCircle(8, ANIMAL_Y + 80, 2, C_XMAS_GOLD);
-        tft.fillCircle(13, ANIMAL_Y + 80, 2, C_XMAS_GOLD);
-        tft.fillRect(33, ANIMAL_Y + 80, 14, 13, C_XMAS_BULB_BLUE);     // blue box, white ribbon
-        tft.fillRect(39, ANIMAL_Y + 80, 3, 13, TFT_WHITE);
-        tft.fillRect(33, ANIMAL_Y + 85, 14, 2, TFT_WHITE);
-        tft.fillCircle(38, ANIMAL_Y + 78, 2, TFT_WHITE);
-        tft.fillCircle(43, ANIMAL_Y + 78, 2, TFT_WHITE);
-        tft.fillRect(18, ANIMAL_Y + 86, 12, 7, C_XMAS_GOLD);           // small gold box, red ribbon
-        tft.fillRect(23, ANIMAL_Y + 86, 2, 7, C_SANTA_RED);
+        // Three presents at the foot of the tree, bottoms at CHRISTMAS_TREE_Y+93.
+        tft.fillRect(4, CHRISTMAS_TREE_Y + 82, 13, 11, C_SANTA_RED);           // red box, gold ribbon
+        tft.fillRect(9, CHRISTMAS_TREE_Y + 82, 3, 11, C_XMAS_GOLD);
+        tft.fillRect(4, CHRISTMAS_TREE_Y + 86, 13, 2, C_XMAS_GOLD);
+        tft.fillCircle(8, CHRISTMAS_TREE_Y + 80, 2, C_XMAS_GOLD);
+        tft.fillCircle(13, CHRISTMAS_TREE_Y + 80, 2, C_XMAS_GOLD);
+        tft.fillRect(33, CHRISTMAS_TREE_Y + 80, 14, 13, C_XMAS_BULB_BLUE);     // blue box, white ribbon
+        tft.fillRect(39, CHRISTMAS_TREE_Y + 80, 3, 13, TFT_WHITE);
+        tft.fillRect(33, CHRISTMAS_TREE_Y + 85, 14, 2, TFT_WHITE);
+        tft.fillCircle(38, CHRISTMAS_TREE_Y + 78, 2, TFT_WHITE);
+        tft.fillCircle(43, CHRISTMAS_TREE_Y + 78, 2, TFT_WHITE);
+        tft.fillRect(18, CHRISTMAS_TREE_Y + 86, 12, 7, C_XMAS_GOLD);           // small gold box, red ribbon
+        tft.fillRect(23, CHRISTMAS_TREE_Y + 86, 2, 7, C_SANTA_RED);
     }
 
     tft.resetViewport();
 }
 
-// Cozy Fireplace (COM-637) layout. The fireplace fills the left column (x 0–46, ANIMAL_Y+10..+94):
-// left of the boredom "Zz" column (x 48–70), above the Meds button (MEDS_Y = ANIMAL_Y+96) and left
-// of the cat's clear rect, sparkles and stuffies (x >= 61), so nothing is ever drawn over it. The
-// garland sags across the top between x 50 and 160, left of the badge column (x >= 168) and above
-// the left "Zz" (ANIMAL_Y+17). Everything else is flat wall (bgColor), which every text cell over
-// the backdrop erases to.
+// Cozy Fireplace (COM-637) layout. The fireplace stands on the floor in the left column (x 0–46),
+// with a snowy window above it: left of the boredom "Zz" column (x 48–70) and of the cat's clear
+// rect, sparkles and stuffies (x >= 55), so nothing is ever drawn over it. The garland sags across
+// the top between x 10 and 160, left of the badge column (x >= 168). The rest of the wall is flat
+// bgColor, which the badge and "Zz" text erase their cells to.
 //
 // While isMantelTreeShown() (COM-883) the mantel sits lower, to fit a small tree on it in place of
-// the wreath (its star reaches up to ANIMAL_Y+2). The bricks and stockings hang from the mantel and
+// the wreath. The bricks and stockings hang from the mantel and
 // move with it; the firebox doesn't, so the stocking toes then overlap its flicker rect slightly.
 // That's safe only because updateCozyFireplaceAnim() repaints the whole scene clipped to that rect.
+static constexpr int FIREPLACE_Y       = ANIMAL_Y + 86;       // the *_DY values below are from here
+static constexpr int FIREPLACE_FLOOR_Y = FIREPLACE_Y + 95;   // the hearth's bottom edge
 static constexpr int FIREPLACE_MANTEL_DY = 36, FIREPLACE_MANTEL_TREE_DY = 44;
 static constexpr int FIREPLACE_BRICK_X = 3, FIREPLACE_BRICK_W = 41;
 static constexpr int FIREBOX_X = 12, FIREBOX_W = 23;                       // x 12–34
-static constexpr int FIREBOX_DY = 60, FIREBOX_H = 32;                      // ANIMAL_Y+60..+91, plus an arch above
-static constexpr int FIREPLACE_HEARTH_DY = 92;                              // ANIMAL_Y+92..+94
+static constexpr int FIREBOX_DY = 60, FIREBOX_H = 32;                      // +60..+91, plus an arch above
+static constexpr int FIREPLACE_HEARTH_DY = 92;                              // +92..+94
 // The mantel tree (COM-883), drawn only by Cozy Fireplace; Christmas Night keeps its own
 // full-size CHRISTMAS_TREE_*. MANTEL_TREE_SPOTS has one spot per Advent ornament, in rows of 1, 2
 // and 3 that don't touch each other or the star: a small light until that ornament is opened.
@@ -3436,11 +3399,11 @@ static void drawFlame(int x, int baseY, int halfW, int height, int lean) {
 // The firebox's dark arch, the fire in flame frame `frame` and the logs in front of it. Called
 // by drawCozyFireplaceBackground(), inside its viewport.
 static void drawFirebox(int frame) {
-    const int fy = ANIMAL_Y + FIREBOX_DY, cx = FIREBOX_X + FIREBOX_W / 2;
+    const int fy = FIREPLACE_Y + FIREBOX_DY, cx = FIREBOX_X + FIREBOX_W / 2;
     tft.fillEllipse(cx, fy, FIREBOX_W / 2, 6, C_FIREPLACE_HEARTH);
     tft.fillRect(FIREBOX_X, fy, FIREBOX_W, FIREBOX_H, C_FIREPLACE_HEARTH);
     const FlameFrame& f = FIREPLACE_FLAMES[frame];
-    const int logY = ANIMAL_Y + FIREPLACE_HEARTH_DY - 5;
+    const int logY = FIREPLACE_Y + FIREPLACE_HEARTH_DY - 5;
     drawFlame(cx - 6, logY, 4, f.left, 0);
     drawFlame(cx + 6, logY, 4, f.right, 0);
     drawFlame(cx, logY, 5, f.mid, f.lean);
@@ -3449,10 +3412,10 @@ static void drawFirebox(int frame) {
     tft.fillCircle(FIREBOX_X + FIREBOX_W - 4, logY + 2, 2, C_FIREPLACE_WOOD);
 }
 
-// A Christmas stocking hanging at x from the mantel at ANIMAL_Y+mantelDy, toe pointing toward
+// A Christmas stocking hanging at x from the mantel at FIREPLACE_Y+mantelDy, toe pointing toward
 // `toe` (+1 right, -1 left).
 static void drawStocking(int x, int toe, int mantelDy) {
-    const int top = ANIMAL_Y + mantelDy + 5;
+    const int top = FIREPLACE_Y + mantelDy + 5;
     tft.fillRect(x, top + 2, 6, 9, C_SANTA_RED);
     tft.fillEllipse(x + 3 + toe * 2, top + 11, 4, 2, C_SANTA_RED);
     tft.fillRect(x - 1, top, 8, 3, TFT_WHITE);  // cuff
@@ -3460,7 +3423,7 @@ static void drawStocking(int x, int toe, int mantelDy) {
 
 // The wreath above the mantel, with a red bow at the bottom.
 static void drawMantelWreath() {
-    const int wx = MANTEL_TREE_X, wy = ANIMAL_Y + 21;
+    const int wx = MANTEL_TREE_X, wy = FIREPLACE_Y + 21;
     tft.fillCircle(wx, wy, 10, C_XMAS_TREE);
     tft.fillCircle(wx, wy, 5, C_FIREPLACE_WALL);
     tft.fillCircle(wx - 6, wy - 6, 1, C_SANTA_RED);
@@ -3473,13 +3436,13 @@ static void drawMantelWreath() {
 // The small tree standing on the lowered mantel (COM-883): lights, the Advent ornaments opened so
 // far, and a present on each side on Dec 25. Stays at x <= 46, left of the "Zz" column.
 static void drawMantelTree() {
-    const int tx = MANTEL_TREE_X, shelfY = ANIMAL_Y + FIREPLACE_MANTEL_TREE_DY;
+    const int tx = MANTEL_TREE_X, shelfY = FIREPLACE_Y + FIREPLACE_MANTEL_TREE_DY;
     tft.fillRect(tx - 3, shelfY - 4, 7, 4, C_XMAS_GOLD);  // pot
-    drawTreeTiers(tx, MANTEL_TREE_TIERS);
-    tft.fillTriangle(tx, ANIMAL_Y + 2, tx - 4, ANIMAL_Y + 8, tx + 4, ANIMAL_Y + 8, C_XMAS_GOLD);  // star
-    tft.fillTriangle(tx, ANIMAL_Y + 10, tx - 4, ANIMAL_Y + 4, tx + 4, ANIMAL_Y + 4, C_XMAS_GOLD);
+    drawTreeTiers(tx, FIREPLACE_Y, MANTEL_TREE_TIERS);
+    tft.fillTriangle(tx, FIREPLACE_Y + 2, tx - 4, FIREPLACE_Y + 8, tx + 4, FIREPLACE_Y + 8, C_XMAS_GOLD);  // star
+    tft.fillTriangle(tx, FIREPLACE_Y + 10, tx - 4, FIREPLACE_Y + 4, tx + 4, FIREPLACE_Y + 4, C_XMAS_GOLD);
     for (int k = 0; k < advent::ORNAMENT_COUNT; k++) {
-        const int x = MANTEL_TREE_SPOTS[k].x, y = ANIMAL_Y + MANTEL_TREE_SPOTS[k].dy;
+        const int x = MANTEL_TREE_SPOTS[k].x, y = FIREPLACE_Y + MANTEL_TREE_SPOTS[k].dy;
         if (isAdventOrnamentHung(k)) drawAdventOrnament(tft, k, x, y, 1);
         else tft.fillCircle(x, y, 1, CHRISTMAS_BULB_COLORS[k % 4]);
     }
@@ -3495,11 +3458,24 @@ static void drawMantelTree() {
     }
 }
 
+// The window above the fireplace: snow falling against a night sky, and some on the sill.
+static void drawSnowyWindow() {
+    const int x = 5, y = ANIMAL_Y + 26, w = 38, h = 42;
+    static constexpr uint8_t FLAKES[][2] = {{8, 8}, {14, 15}, {27, 7}, {30, 15}, {9, 25}, {25, 27}, {14, 31}, {31, 30}};
+    tft.fillRect(x, y, w, h, C_XMAS_TRUNK);                        // frame
+    tft.fillRect(x + 3, y + 3, w - 6, h - 6, C_XMAS_SKY);
+    for (const auto& f : FLAKES) tft.fillRect(x + f[0], y + f[1], 2, 2, TFT_WHITE);
+    tft.fillRect(x + 3, y + h - 7, w - 6, 4, C_XMAS_SNOW);
+    tft.fillRect(x + w / 2 - 1, y, 2, h, C_XMAS_TRUNK);            // glazing bars
+    tft.fillRect(x, y + h / 2 - 1, w, 2, C_XMAS_TRUNK);
+    tft.fillRect(x - 2, y + h, w + 4, 3, C_XMAS_TRUNK);            // sill
+}
+
 /**
  * "Cozy Fireplace" room theme (December-only legendary, COM-637): a warm red wall with a brick
- * fireplace in the left column, its fire flickering (see updateCozyFireplaceAnim()), two
- * stockings on the mantel, a wreath above it and a garland with berries sagging across the top
- * of the zone. In December a small tree with the opened Advent ornaments takes the wreath's place
+ * fireplace standing on a wooden floor in the left column, its fire flickering (see
+ * updateCozyFireplaceAnim()), two stockings on the mantel, a wreath and a snowy window above it
+ * and a garland with berries sagging across the top of the zone. In December a small tree with the opened Advent ornaments takes the wreath's place
  * (COM-883, see isMantelTreeShown()). See the FIREPLACE_* layout comment for why everything sits
  * where it does. Uses the same setViewport/resetViewport clipping as drawStarryNightBackground(),
  * so it can draw the whole scene on every small erase.
@@ -3513,9 +3489,20 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
     tft.setViewport(x, y, w, h, false);
     tft.fillRect(x, y, w, h, C_FIREPLACE_WALL);
 
-    // Garland: a thick green swag from x=50 to x=160 with red berries at every other joint.
+    // Floorboards with staggered joints, and the skirting board along the wall.
+    tft.fillRect(0, FIREPLACE_FLOOR_Y, 240, ANIMAL_Y + ANIMAL_H - FIREPLACE_FLOOR_Y, C_FIREPLACE_FLOOR);
+    for (int row = 0; FIREPLACE_FLOOR_Y + row * 11 < ANIMAL_Y + ANIMAL_H; row++) {
+        int ry = FIREPLACE_FLOOR_Y + row * 11;
+        tft.drawFastHLine(0, ry, 240, C_FIREPLACE_FLOOR_GAP);
+        for (int jx = 20 + (row * 37) % 80; jx < 240; jx += 80) tft.drawFastVLine(jx, ry, 11, C_FIREPLACE_FLOOR_GAP);
+    }
+    tft.fillRect(0, FIREPLACE_FLOOR_Y - 5, 240, 5, C_XMAS_TRUNK);
+
+    drawSnowyWindow();
+
+    // Garland: a thick green swag from x=10 to x=160 with red berries at every other joint.
     {
-        const int x0 = 50, x1 = 160, step = 10, sag = 9;
+        const int x0 = 10, x1 = 160, step = 10, sag = 12;
         const int mid = (x0 + x1) / 2, half = (x1 - x0) / 2;
         int px = x0, py = ANIMAL_Y + 3, n = 0;
         for (int lx = x0 + step; lx <= x1; lx += step) {
@@ -3534,7 +3521,7 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
     else drawMantelWreath();
 
     // Brick chimney breast with staggered mortar joints, then the mantel shelf and the hearth.
-    const int by = ANIMAL_Y + mantelDy + 6, brickH = FIREPLACE_HEARTH_DY - mantelDy - 6;
+    const int by = FIREPLACE_Y + mantelDy + 6, brickH = FIREPLACE_HEARTH_DY - mantelDy - 6;
     tft.fillRect(FIREPLACE_BRICK_X, by, FIREPLACE_BRICK_W, brickH, C_FIREPLACE_BRICK);
     for (int row = 0; row * 6 < brickH; row++) {
         int ry = by + row * 6;
@@ -3543,9 +3530,9 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
             tft.drawFastVLine(jx, ry, 6, C_FIREPLACE_MORTAR);
         }
     }
-    tft.fillRect(0, ANIMAL_Y + mantelDy, 47, 5, C_XMAS_TRUNK);
-    tft.drawFastHLine(0, ANIMAL_Y + mantelDy + 5, 47, C_FIREPLACE_WOOD);
-    tft.fillRect(0, ANIMAL_Y + FIREPLACE_HEARTH_DY, 47, 3, C_XMAS_TRUNK);
+    tft.fillRect(0, FIREPLACE_Y + mantelDy, 47, 5, C_XMAS_TRUNK);
+    tft.drawFastHLine(0, FIREPLACE_Y + mantelDy + 5, 47, C_FIREPLACE_WOOD);
+    tft.fillRect(0, FIREPLACE_Y + FIREPLACE_HEARTH_DY, 47, 3, C_XMAS_TRUNK);
 
     drawFirebox(fireplaceFlameFrame);
     drawStocking(5, 1, mantelDy);
@@ -3572,7 +3559,7 @@ static void updateCozyFireplaceAnim(unsigned long now) {
     if ((long)(now - nextFrameMs) < 0) return;
     nextFrameMs = now + random(120, 301);
     fireplaceFlameFrame = (fireplaceFlameFrame + 1 + random(0, FIREPLACE_FLAME_FRAMES - 1)) % FIREPLACE_FLAME_FRAMES;
-    zoneFillRect(FIREBOX_X, ANIMAL_Y + FIREBOX_DY - 6, FIREBOX_W, FIREBOX_H + 6);
+    zoneFillRect(FIREBOX_X, FIREPLACE_Y + FIREBOX_DY - 6, FIREBOX_W, FIREBOX_H + 6);
 }
 
 // Perceived luminance of an RGB565 color, used below to pick a contrasting tape color —
@@ -3809,51 +3796,68 @@ static void drawBoredomZzz(int cx, int cy, bool show) {
     }
 }
 
-static void drawTreatBtn() {
-    tft.fillRoundRect(TREAT_X, TREAT_Y, TREAT_W, TREAT_H, 6, C_BTN);
-
+// The care-button strip's icons, each centred on (cx, CARE_ICON_CY). `lit` false draws the icon as
+// a flat grey shape, for a button that does nothing right now (see drawCareStrip()).
+static void drawTreatIcon(int cx, bool lit) {
     // Fish: body ellipse, tail triangle, eye dot
-    int fcx = TREAT_X + 20, fcy = TREAT_Y + 17;
-    // Body
-    for (int r = 10; r >= 6; r--)
-        tft.drawEllipse(fcx, fcy, r, 7, C_FISH);
-    tft.fillEllipse(fcx, fcy, 6, 6, C_FISH);
-    // Tail
-    tft.fillTriangle(fcx + 10, fcy, fcx + 22, fcy - 7, fcx + 22, fcy + 7, C_FISH);
-    // Eye
-    tft.fillCircle(fcx - 5, fcy - 2, 2, TFT_BLACK);
+    const uint16_t body = lit ? C_FISH : C_ICON_OFF;
+    const int fcx = cx - 6, fcy = CARE_ICON_CY;
+    tft.fillEllipse(fcx, fcy, 10, 7, body);
+    tft.fillTriangle(fcx + 10, fcy, fcx + 22, fcy - 7, fcx + 22, fcy + 7, body);
+    tft.fillCircle(fcx - 5, fcy - 2, 2, lit ? TFT_BLACK : C_BTN_OFF);
 }
 
-static void drawPlayBtn() {
-    tft.fillRoundRect(PLAY_X, PLAY_Y, PLAY_W, PLAY_H, 6, C_BTN);
-
+static void drawPlayIcon(int cx, bool lit) {
     // Yarn ball: filled circle body, crossing "wound yarn" lines, loose end
-    int ycx = PLAY_X + 20, ycy = PLAY_Y + 17;
-    tft.fillCircle(ycx, ycy, 10, C_YARN);
-    tft.drawLine(ycx - 8, ycy - 5, ycx + 8, ycy + 5, C_BTN);
-    tft.drawLine(ycx - 8, ycy + 5, ycx + 8, ycy - 5, C_BTN);
-    tft.drawLine(ycx - 6, ycy,     ycx + 6, ycy,     C_BTN);
-    tft.drawLine(ycx + 8, ycy + 6, ycx + 14, ycy + 10, C_YARN);
+    const uint16_t yarn = lit ? C_YARN : C_ICON_OFF, wound = lit ? C_BTN : C_BTN_OFF;
+    const int cy = CARE_ICON_CY;
+    tft.fillCircle(cx, cy, 10, yarn);
+    tft.drawLine(cx - 8, cy - 5, cx + 8, cy + 5, wound);
+    tft.drawLine(cx - 8, cy + 5, cx + 8, cy - 5, wound);
+    tft.drawLine(cx - 6, cy,     cx + 6, cy,     wound);
+    tft.drawLine(cx + 8, cy + 6, cx + 14, cy + 10, yarn);
 }
 
-static void drawMedsBtn() {
-    tft.fillRoundRect(MEDS_X, MEDS_Y, MEDS_W, MEDS_H, 6, C_BTN);
-
+static void drawMedsIcon(int cx, bool lit) {
     // Pill bottle: rounded rect body + cap, red cross on the front
-    int bx = MEDS_X + MEDS_W / 2 - 12, by = MEDS_Y + 6;
-    tft.fillRoundRect(bx, by, 24, 22, 4, TFT_WHITE);
-    tft.fillRect(bx + 4, by - 4, 16, 5, C_DIM);
-    tft.fillRect(bx + 10, by + 6, 4, 10, C_MEDS);
-    tft.fillRect(bx + 7, by + 9, 10, 4, C_MEDS);
+    const uint16_t cross = lit ? C_MEDS : C_BTN_OFF;
+    const int bx = cx - 12, by = CARE_ICON_CY - 9;
+    tft.fillRoundRect(bx, by, 24, 22, 4, lit ? TFT_WHITE : C_ICON_OFF);
+    tft.fillRect(bx + 4, by - 4, 16, 5, lit ? C_DIM : C_ICON_OFF);
+    tft.fillRect(bx + 10, by + 6, 4, 10, cross);
+    tft.fillRect(bx + 7, by + 9, 10, 4, cross);
 }
 
-static void drawWaterBtn() {
-    tft.fillRoundRect(WATER_X, WATER_Y, WATER_W, WATER_H, 6, C_BTN);
-
+static void drawWaterIcon(int cx, bool lit) {
     // Water droplet: triangle tip + rounded body
-    int wcx = WATER_X + WATER_W / 2, wcy = WATER_Y + 8;
-    tft.fillTriangle(wcx, wcy - 6, wcx - 8, wcy + 6, wcx + 8, wcy + 6, C_WATER);
-    tft.fillCircle(wcx, wcy + 8, 8, C_WATER);
+    const uint16_t col = lit ? C_WATER : C_ICON_OFF;
+    const int wcy = CARE_ICON_CY - 5;
+    tft.fillTriangle(cx, wcy - 6, cx - 8, wcy + 6, cx + 8, wcy + 6, col);
+    tft.fillCircle(cx, wcy + 8, 8, col);
+}
+
+// Whether a care button does anything right now: none do while the cat sleeps, and meds only
+// works on a sick cat. The same test greys the button out and gates its taps.
+static bool careButtonActive(CareButton b) {
+    if (peekingAsleep) return false;
+    return b != CareButton::Meds || cat.health == CatHealth::Sick;
+}
+
+// The care-button strip along the bottom of the screen (COM-887). Only repainted when a button's
+// active state changes (see loop()) or the whole screen was wiped, so care animations never
+// flicker it.
+static void drawCareStrip() {
+    static void (*const ICONS[CARE_BTN_COUNT])(int cx, bool lit) = {
+        drawPlayIcon, drawTreatIcon, drawWaterIcon, drawMedsIcon,  // CareButton order
+    };
+    tft.fillRect(0, STRIP_Y, 240, STRIP_H, C_STRIP_BG);
+    tft.drawFastHLine(0, STRIP_Y, 240, C_SEP);
+    for (int i = 0; i < CARE_BTN_COUNT; i++) {
+        const bool lit = careButtonActive((CareButton)i);
+        const int x = i * CARE_SLOT_W;
+        tft.fillRoundRect(x + CARE_BTN_MARGIN, CARE_BTN_Y, CARE_BTN_W, CARE_BTN_H, 6, lit ? C_BTN : C_BTN_OFF);
+        ICONS[i](x + CARE_SLOT_W / 2, lit);
+    }
 }
 
 // ── Zone draws ────────────────────────────────────────────────────────────────
@@ -4079,17 +4083,25 @@ static void drawSaleFlash() {
     tft.drawString(label, 234 - w, ANIMAL_Y + LEVEL_BADGE_H + 22, 2);
 }
 
+// Name label colour: lighter on the two themes whose floor is too close to C_DIM to read against.
+static uint16_t nameLabelColor() {
+    int theme = equippedRoomThemeIndex();
+    return (theme == ROOM_THEME_IDX_COZY_FIREPLACE || theme == ROOM_THEME_IDX_CHRISTMAS) ? TFT_WHITE : C_DIM;
+}
+
 static void drawAnimal() {
     if (dirty.animalBg) {
         zoneFillRect(0, ANIMAL_Y, 240, ANIMAL_H);
         dirty.animalBg = false;
     }
     // Clear only sparkle positions and the cat's bounding box (including ±3px bounce).
-    // Avoids wiping the full 240×175 zone on every redraw — DIY-8 found that caused visible
+    // Avoids wiping the full 240×225 zone on every redraw — DIY-8 found that caused visible
     // flicker during the ~4Hz celebration animation. dirty.animalBg above is the one
     // deliberate exception, firing only when the backdrop itself actually changes.
     clearSparkles(CAT_CX, CAT_CY);
     zoneFillRect(CAT_CX - 50, CAT_CY - 91, 100, 152);
+    // Some right-arm stuffies reach a few pixels past that box, and the bounce would leave a trail.
+    zoneFillRect(CAT_CX + 50, CAT_CY - 35, 18, 60);
 
     if (peekingAsleep) {
         drawSleepingCat(CAT_CX, CAT_CY);
@@ -4126,128 +4138,11 @@ static void drawAnimal() {
     // peeking during the sleep window, since status animations shouldn't show then.
     drawBoredomZzz(CAT_CX, CAT_CY, !peekingAsleep && cat.napping);
 
-    // Name label stays visible even while peeking during the sleep window — only the
-    // action buttons are hidden, since the scene should be calm/non-interactive there.
-    zoneFillRect(PLAY_X + PLAY_W, ANIMAL_Y + ANIMAL_H - 27,
-                 TREAT_X - (PLAY_X + PLAY_W) - 2, 27);
-    tft.setTextColor(C_DIM, zoneBgColor());
+    // Name label, at the cat's feet, also shown while peeking during the sleep window. Drawn without
+    // a background colour (its rect was just cleared), so a theme can run its floor behind it.
+    zoneFillRect(NAME_LABEL_X, ANIMAL_Y + ANIMAL_H - NAME_LABEL_H, NAME_LABEL_W, NAME_LABEL_H);
+    tft.setTextColor(nameLabelColor());
     tft.drawCentreString(getCatName(equippedCatColorIndex()).c_str(), CX, ANIMAL_Y + ANIMAL_H - 22, 2);
-
-    if (!peekingAsleep) {
-        drawTreatBtn();
-        drawPlayBtn();
-        drawWaterBtn();  // always available, stacked above the treat button
-
-        // Meds button — only visible while sick, stacked above the play button
-        zoneFillRect(MEDS_X, MEDS_Y, MEDS_W, MEDS_H);
-        if (cat.health == CatHealth::Sick) drawMedsBtn();
-    }
-}
-
-static void drawPicker() {
-    tft.fillRect(0, PICKER_Y, 240, PICKER_H, TFT_BLACK);
-    tft.drawFastHLine(0, PICKER_Y, 240, C_SEP);
-
-    if (timerMode != TimerMode::Countdown) return;  // no quick-pick durations in stopwatch mode
-
-    constexpr int btnW = 60;
-    for (int i = 0; i < PICK_N; i++) {
-        int bx = i * btnW;
-        tft.fillRoundRect(bx + 3, PICKER_Y + 7, btnW - 6, PICKER_H - 14, 6, C_BTN);
-        int tw = tft.textWidth(PICK_LBL[i], 2);
-        tft.setTextColor(TFT_WHITE, C_BTN);
-        tft.drawString(PICK_LBL[i], bx + (btnW - tw) / 2, PICKER_Y + 17, 2);
-    }
-}
-
-static void drawTimerDigits() {
-    char buf[8];  // "100:00\0" — widest possible mm:ss once minutes hit 3 digits
-    uint16_t col;
-    if (timerMode == TimerMode::Countdown) {
-        uint32_t rem = timerWidget.remaining();
-        col = timerWidget.isFinished() ? TFT_RED
-            : timerWidget.isRunning()  ? TFT_GREEN
-                                       : TFT_YELLOW;
-        snprintf(buf, sizeof(buf), "%02d:%02d", rem / 60, rem % 60);
-    } else {
-        uint32_t el = stopwatchWidget.elapsedSeconds();
-        col = stopwatchWidget.isRunning() ? TFT_GREEN : TFT_YELLOW;
-        snprintf(buf, sizeof(buf), "%02d:%02d", el / 60, el % 60);
-    }
-    tft.setTextColor(col, TFT_BLACK);  // bg colour self-erases previous digits
-    tft.drawString(buf, 8, TIMER_Y + 3, 6);
-}
-
-// Draws one timer-row control button at the given slot and label/colour.
-static void drawTimerBtn(int x, int w, const char* label, uint16_t col) {
-    tft.fillRoundRect(x, TIMER_Y + 10, w, 34, 6, C_BTN);
-    tft.setTextColor(col, C_BTN);
-    int tw = tft.textWidth(label, 4);
-    tft.drawString(label, x + (w - tw) / 2, TIMER_Y + 15, 4);
-}
-
-// Running state: pause (left) + reset/stop (right) — shared by countdown and stopwatch.
-static void drawPauseStopButtons() {
-    drawTimerBtn(150, 38, "||", TFT_YELLOW);
-    drawTimerBtn(196, 38, "X", 0xFD20);  // orange
-}
-
-// Paused state (elapsed/remaining > 0): resume (left) + clear (right) — shared by both modes.
-static void drawResumeClearButtons() {
-    drawTimerBtn(150, 38, ">", TFT_GREEN);
-    drawTimerBtn(196, 38, "0", 0xFD20);
-}
-
-static void drawTimerRow() {
-    tft.fillRect(0, TIMER_Y, 240, TIMER_H, TFT_BLACK);
-    tft.drawFastHLine(0, TIMER_Y, 240, C_SEP);
-
-    if (timerMode == TimerMode::Countdown) {
-        uint32_t rem = timerWidget.remaining();
-
-        uint16_t timeCol = TFT_GREEN;
-        if (timerWidget.isFinished())      timeCol = TFT_RED;
-        else if (!timerWidget.isRunning()) timeCol = TFT_YELLOW;
-
-        if (rem > 0 || timerWidget.isFinished()) {
-            char buf[8];
-            snprintf(buf, sizeof(buf), "%02d:%02d", rem / 60, rem % 60);
-            tft.setTextColor(timeCol, TFT_BLACK);
-            tft.drawString(buf, 8, TIMER_Y + 3, 6);  // font 6 = 48px tall, fits in 55px
-        } else {
-            tft.setTextColor(C_SEP, TFT_BLACK);
-            tft.drawString("--:--", 8, TIMER_Y + 3, 6);
-        }
-
-        if (rem > 0 || timerWidget.isFinished()) {
-            if (timerWidget.isRunning()) {
-                drawPauseStopButtons();
-            } else if (timerWidget.isFinished()) {
-                // Finished: single wide reset button
-                drawTimerBtn(150, 84, "0", 0xFD20);
-            } else {
-                drawResumeClearButtons();
-            }
-        }
-        return;
-    }
-
-    // Stopwatch mode
-    uint32_t el = stopwatchWidget.elapsedSeconds();
-    uint16_t timeCol = stopwatchWidget.isRunning() ? TFT_GREEN : TFT_YELLOW;
-    char buf[8];
-    snprintf(buf, sizeof(buf), "%02d:%02d", el / 60, el % 60);
-    tft.setTextColor(timeCol, TFT_BLACK);
-    tft.drawString(buf, 8, TIMER_Y + 3, 6);
-
-    if (stopwatchWidget.isRunning()) {
-        drawPauseStopButtons();
-    } else if (el == 0) {
-        // Idle: single wide start button
-        drawTimerBtn(150, 84, ">", TFT_GREEN);
-    } else {
-        drawResumeClearButtons();
-    }
 }
 
 // Result of awardXp(): whether this award crossed a level boundary (fireworks-worthy
@@ -4328,90 +4223,23 @@ static void handleTouch() {
     }
 
     if (asleep || peekingAsleep) {
-        peekUntilMs = now + 7000;  // (re)start/extend the peek on any touch, so fiddling with
-                                    // the timer doesn't let the sleep window reclaim the screen
-        bool interactiveDuringSleep =
-            (p.y < HEADER_Y + HEADER_H && p.x < 120) ||  // header: tap to show IP
-            (p.y >= PICKER_Y);                            // picker + timer/stopwatch row
-        if (!interactiveDuringSleep) return;  // animal zone: peek only, no action dispatch
+        peekUntilMs = now + 7000;  // (re)start/extend the peek on any touch
+        // Only the header's tap-for-IP works while the cat sleeps; the care buttons are greyed out.
+        if (p.y >= HEADER_Y + HEADER_H || p.x >= 120) return;
     }
 
     if (p.y < HEADER_Y + HEADER_H && p.x < 120) {
         showIpUntilMs = now + 7000;
         dirty.header  = true;
-    } else if (p.y >= TIMER_Y && p.x < 150) {
-        // Digits zone toggles between countdown timer and stopwatch mode
-        timerMode = (timerMode == TimerMode::Countdown) ? TimerMode::Stopwatch : TimerMode::Countdown;
-        timerWidget.reset();
-        stopwatchWidget.reset();
-        if (cat.mood == CatMood::Celebrate) { cat.mood = CatMood::Idle; dirty.animal = true; }
-        dirty.timerRow = true;
-        dirty.picker   = true;
-    } else if (p.y >= TIMER_Y) {
-        if (timerMode == TimerMode::Countdown) {
-            if (timerWidget.isRunning()) {
-                if (p.x >= 196) {
-                    timerWidget.reset();
-                    if (cat.mood == CatMood::Celebrate) { cat.mood = CatMood::Idle; dirty.animal = true; }
-                    dirty.timerRow = true;
-                } else if (p.x >= 150) {
-                    timerWidget.pause();
-                    dirty.timerRow = true;
-                }
-            } else if (timerWidget.isFinished() && p.x >= 150) {
-                timerWidget.reset();
-                if (cat.mood == CatMood::Celebrate) { cat.mood = CatMood::Idle; dirty.animal = true; }
-                dirty.timerRow = true;
-            } else if (timerWidget.remaining() > 0) {
-                if (p.x >= 196) {
-                    timerWidget.reset();
-                    dirty.timerRow = true;
-                } else if (p.x >= 150) {
-                    timerWidget.resume();
-                    dirty.timerRow = true;
-                }
-            }
-        } else {
-            // Stopwatch mode
-            if (stopwatchWidget.isRunning()) {
-                if (p.x >= 196) {
-                    stopwatchWidget.reset();
-                    dirty.timerRow = true;
-                } else if (p.x >= 150) {
-                    stopwatchWidget.pause();
-                    dirty.timerRow = true;
-                }
-            } else if (stopwatchWidget.elapsedSeconds() == 0) {
-                if (p.x >= 150) {
-                    stopwatchWidget.start();
-                    dirty.timerRow = true;
-                }
-            } else {
-                if (p.x >= 196) {
-                    stopwatchWidget.reset();
-                    dirty.timerRow = true;
-                } else if (p.x >= 150) {
-                    stopwatchWidget.resume();
-                    dirty.timerRow = true;
-                }
-            }
-        }
-    } else if (p.y >= PICKER_Y) {
-        if (timerMode == TimerMode::Countdown) {
-            int idx = constrain(p.x / (240 / PICK_N), 0, PICK_N - 1);
-            bool wasFinished = timerWidget.isFinished();
-            timerWidget.addTime(PICK_SEC[idx]);
-            if (wasFinished && cat.mood == CatMood::Celebrate) { cat.mood = CatMood::Idle; dirty.animal = true; }
-            dirty.timerRow = true;
-        }
     } else if (p.y >= ANIMAL_Y && adventIconShown() &&
                p.x >= ADVENT_ICON_X && p.x < ADVENT_ICON_X + ADVENT_ICON_W &&
                p.y >= ADVENT_ICON_Y && p.y < ADVENT_ICON_Y + ADVENT_ICON_H) {
         adventUi.open(now);  // loop() takes it from here (see the Advent calendar block there)
-    } else if (p.y >= ANIMAL_Y) {
-        // Treat button hit test
-        if (p.x >= TREAT_X && p.x <= TREAT_X + TREAT_W &&
-            p.y >= TREAT_Y && p.y <= TREAT_Y + TREAT_H) {
+    } else if (p.y >= STRIP_Y) {
+        const CareButton btn = (CareButton)constrain(p.x / CARE_SLOT_W, 0, CARE_BTN_COUNT - 1);
+        if (!careButtonActive(btn)) return;
+        switch (btn) {
+        case CareButton::Treat: {
             // Feed the cat
             bool wasNeeded = (cat.status == CatStatus::Peckish || cat.status == CatStatus::Hungry);
             cat.mood   = CatMood::Celebrate;
@@ -4422,8 +4250,9 @@ static void handleTouch() {
             // Persist last treat time as UTC (subtract offset so timezone changes don't shift hunger)
             persistCareAction(configMgr.config().lastTreatEpoch, wasNeeded, POINTS_TREAT);
             dirty.animal = true;
-        } else if (p.x >= PLAY_X && p.x <= PLAY_X + PLAY_W &&
-                   p.y >= PLAY_Y && p.y <= PLAY_Y + PLAY_H) {
+            break;
+        }
+        case CareButton::Play: {
             // Play with the cat
             bool wasNeeded = (cat.boredom == CatBoredom::Bored || cat.boredom == CatBoredom::VeryBored);
             cat.mood    = CatMood::Celebrate;
@@ -4434,20 +4263,21 @@ static void handleTouch() {
             // Persist last play time as UTC (subtract offset so timezone changes don't shift boredom)
             persistCareAction(configMgr.config().lastPlayEpoch, wasNeeded, POINTS_PLAY);
             dirty.animal = true;
-        } else if (cat.health == CatHealth::Sick &&
-                   p.x >= MEDS_X && p.x <= MEDS_X + MEDS_W &&
-                   p.y >= MEDS_Y && p.y <= MEDS_Y + MEDS_H) {
+            break;
+        }
+        case CareButton::Meds: {
             // Give meds
             cat.mood   = CatMood::Celebrate;
             cat.health = CatHealth::Healthy;
             cat.since  = now;
             cat.frame  = 0;
             // Persist last meds time as UTC (subtract offset so timezone changes don't shift the cooldown).
-            // Hit-test above already requires CatHealth::Sick to reach this branch, so meds always help.
+            // careButtonActive() already requires CatHealth::Sick to reach this case, so meds always help.
             persistCareAction(configMgr.config().lastMedsEpoch, /*wasNeeded=*/true, POINTS_MEDS);
             dirty.animal = true;
-        } else if (p.x >= WATER_X && p.x <= WATER_X + WATER_W &&
-                   p.y >= WATER_Y && p.y <= WATER_Y + WATER_H) {
+            break;
+        }
+        case CareButton::Water: {
             // Give water — always available, unlike meds which only responds while sick
             bool wasNeeded = (cat.thirst == CatThirst::Thirsty);
             cat.mood   = CatMood::Celebrate;
@@ -4457,6 +4287,8 @@ static void handleTouch() {
             // Persist last water time as UTC (subtract offset so timezone changes don't shift the cooldown)
             persistCareAction(configMgr.config().lastWaterEpoch, wasNeeded, POINTS_WATER);
             dirty.animal = true;
+            break;
+        }
         }
     }
 }
@@ -5487,7 +5319,7 @@ static void updateFireworksAnim() {
         // Full clear + force every zone to repaint, same recovery used when the sleep
         // screen / setup prompt takeover ends.
         tft.fillScreen(TFT_BLACK);
-        dirty.header = dirty.animal = dirty.picker = dirty.timerRow = true;
+        dirty.header = dirty.animal = dirty.strip = true;
         dirty.animalBg = true;
         return;
     }
@@ -6406,7 +6238,7 @@ static void handleSetupPost() {
     // Same side effects handleConfigCityPost() applies when latitude/longitude/utc change.
     ntpClient.setTimeOffset(utc);
     lastWeatherFetch = millis() - WEATHER_UPDATE_INTERVAL_MS - 1;
-    dirty.header = dirty.animal = dirty.animalBg = dirty.picker = dirty.timerRow = true;
+    dirty.header = dirty.animal = dirty.animalBg = dirty.strip = true;
     wm.server->sendHeader("Location", "/config/store?welcome=1");
     wm.server->send(302, "text/plain", "");
 }
@@ -8786,7 +8618,7 @@ static void applyFoundUpdate(const OtaCheckResult& result) {
 
     // Flash failed or download failed — running firmware is untouched, retry next interval.
     lastUpdateCheckFailed = true;
-    dirty.header = dirty.animal = dirty.picker = dirty.timerRow = true;  // screen was overwritten
+    dirty.header = dirty.animal = dirty.strip = true;  // screen was overwritten
     dirty.animalBg = true;
 }
 
@@ -8979,7 +8811,7 @@ void loop() {
     if (setupPromptActive) {
         setupPromptActive = false;
         tft.fillScreen(TFT_BLACK);
-        dirty.header = dirty.animal = dirty.animalBg = dirty.picker = dirty.timerRow = true;
+        dirty.header = dirty.animal = dirty.animalBg = dirty.strip = true;
     }
 
     {
@@ -9029,7 +8861,7 @@ void loop() {
             if (adventWasOpen) {
                 adventWasOpen = false;
                 tft.fillScreen(TFT_BLACK);
-                dirty.header = dirty.animal = dirty.picker = dirty.timerRow = true;
+                dirty.header = dirty.animal = dirty.strip = true;
                 dirty.animalBg = true;
             }
         }
@@ -9054,7 +8886,7 @@ void loop() {
             // Full clear: the sleep clock's last-drawn position may sit outside the
             // partial clear-rects the zone draws use, leaving stray digits behind otherwise.
             tft.fillScreen(TFT_BLACK);
-            dirty.header = dirty.animal = dirty.picker = dirty.timerRow = true;  // clean full repaint on wake/peek
+            dirty.header = dirty.animal = dirty.strip = true;  // clean full repaint on wake/peek
             dirty.animalBg = true;  // fillScreen just wiped the zone's backdrop too
         }
     }
@@ -9080,18 +8912,6 @@ void loop() {
         lastWeatherFetch = now;
         dirty.header = true;
     }
-
-    // Timer tick + finished detection
-    timerWidget.tick();
-    bool timerDoneNow = timerWidget.isFinished();
-    if (timerDoneNow && !timerDonePrev) {
-        cat.mood  = CatMood::Celebrate;
-        cat.since = now;
-        cat.frame = 0;
-        dirty.animal   = true;
-        dirty.timerRow = true;
-    }
-    timerDonePrev = timerDoneNow;
 
     // Cat animation, hunger, boredom, and health status — frozen while peeking during
     // the sleep window so the sleeping scene stays calm and static (no blinking/hunger/
@@ -9179,15 +8999,14 @@ void loop() {
     updatePumpkinPatchAnim(now);
     updateCozyFireplaceAnim(now);
 
-    // Timer row refresh while running
+    // Care strip — repainted when meds lights up or greys out (the cat got sick or better), or when
+    // all four buttons grey out for the sleep-window peek scene and light up again after it.
     {
-        static unsigned long lastTimerDraw = 0;
-        bool activeAndRunning = (timerMode == TimerMode::Countdown) ? timerWidget.isRunning()
-                                                                     : stopwatchWidget.isRunning();
-        if (activeAndRunning && now - lastTimerDraw >= 500) {
-            lastTimerDraw   = now;
-            dirty.timerTick = true;
-        }
+        static bool wasSick = false, wasPeeking = false;
+        const bool sick = cat.health == CatHealth::Sick;
+        if (sick != wasSick || peekingAsleep != wasPeeking) dirty.strip = true;
+        wasSick    = sick;
+        wasPeeking = peekingAsleep;
     }
 
     if (dirty.header)             { drawHeader();      dirty.header     = false; dirty.headerTick = false; }
@@ -9196,9 +9015,7 @@ void loop() {
     else if (dirty.eyesOnly)      { drawEyes(CAT_CX, CAT_CY, cat.eyeOpen);     dirty.eyesOnly = false; }
     else if (dirty.hungerLines)   { drawHungerLines(CAT_CX, CAT_CY, cat.rumbling); dirty.hungerLines = false; }
     else if (dirty.zzzFx)         { drawBoredomZzz(CAT_CX, CAT_CY, cat.napping);   dirty.zzzFx = false; }
-    if (dirty.picker)        { drawPicker();                            dirty.picker    = false; }
-    if (dirty.timerRow)      { drawTimerRow();  dirty.timerRow  = false; dirty.timerTick = false; }
-    else if (dirty.timerTick){ drawTimerDigits(); dirty.timerTick = false; }
+    if (dirty.strip)              { drawCareStrip();                             dirty.strip = false; }
 
     delay(50);
 }
