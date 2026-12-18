@@ -80,8 +80,9 @@ COM-382 introduced the legendary tier: `STORE_COST_LEGENDARY` (350 points, the t
 - **Cozy Fireplace** room theme (COM-637), sold only in December with the other Christmas items
   (Reindeer Antlers, Candy Cane Glasses, a Reindeer stuffy, and a Christmas Bundle of all four):
   a brick fireplace with a flickering fire, stockings and a wreath, and a garland across the top
-  (`updateCozyFireplaceAnim()`). Ideas for later Decembers: one new Christmas item a year (a
-  Snowy White coat, a plaid blanket, Northern Lights), appended to `CHRISTMAS_STORE_ITEMS[]`.
+  (`updateCozyFireplaceAnim()`). In December a small tree with the Advent ornaments stands on the
+  mantel instead of the wreath (COM-883). Ideas for later Decembers: one new Christmas item a year
+  (a Snowy White coat, a plaid blanket, Northern Lights), appended to `CHRISTMAS_STORE_ITEMS[]`.
 
 Still planned on the same tier: COM-375 (Glory the RainWing), COM-376 (Golden Snitch) and COM-377
 (Shiny Mew).

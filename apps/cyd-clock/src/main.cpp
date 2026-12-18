@@ -3273,6 +3273,23 @@ static_assert(sizeof(ADVENT_TREE_ORNAMENTS) / sizeof(ADVENT_TREE_ORNAMENTS[0]) =
               "one tree spot per Advent ornament");
 // Defined in the Advent calendar section (it needs flashSaleNow()).
 static bool ownsAdventCalendar();
+
+// Whether Advent ornament `k` hangs on the trees: its door was opened on this year's calendar.
+static bool isAdventOrnamentHung(int k) {
+    return ownsAdventCalendar() && advent::isOpened(configMgr.config().adventOpened, advent::ornamentDoor(k));
+}
+
+// A tree's stacked tiers, centred at x=tx, each with its right half shaded. Shared by Christmas
+// Night's tree and Cozy Fireplace's mantel tree.
+template <size_t N>
+static void drawTreeTiers(int tx, const ChristmasTier (&tiers)[N]) {
+    for (const ChristmasTier& t : tiers) {
+        int ay = ANIMAL_Y + t.apexDy, by = ANIMAL_Y + t.baseDy;
+        tft.fillTriangle(tx, ay, tx - t.halfW, by, tx + t.halfW, by, C_XMAS_TREE);
+        tft.fillTriangle(tx, ay, tx, by, tx + t.halfW, by, C_XMAS_TREE_DARK);
+    }
+}
+
 // Snowflakes: x, dy from ANIMAL_Y, and whether it's a big 5x5 one (else a 3x3 one). Placed only in
 // sky nothing prints text over: clear of both "Zz" boxes (left x 48–70 y +17..+51, right x
 // 188–210 y +74..+88), the badge column (x>=168, y +0..+70) and the name strip (y>=+148).
@@ -3334,11 +3351,7 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
     // Tree: trunk, then each tier with its right half shaded, then the bulbs and the star.
     const int tx = CHRISTMAS_TREE_X;
     tft.fillRect(tx - 3, ANIMAL_Y + 82, 7, 9, C_XMAS_TRUNK);
-    for (const ChristmasTier& t : CHRISTMAS_TREE_TIERS) {
-        int ay = ANIMAL_Y + t.apexDy, by = ANIMAL_Y + t.baseDy;
-        tft.fillTriangle(tx, ay, tx - t.halfW, by, tx + t.halfW, by, C_XMAS_TREE);
-        tft.fillTriangle(tx, ay, tx, by, tx + t.halfW, by, C_XMAS_TREE_DARK);
-    }
+    drawTreeTiers(tx, CHRISTMAS_TREE_TIERS);
     int n = 0;
     for (const ChristmasPoint& b : CHRISTMAS_TREE_BULBS) {
         tft.fillCircle(b.x, ANIMAL_Y + b.dy, 1, CHRISTMAS_BULB_COLORS[n++ % 4]);
@@ -3348,11 +3361,9 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
 
     // Advent calendar ornaments (COM-655), one per ornament door opened this year. Opening one
     // happens on the calendar's own screen, whose close repaints the whole backdrop.
-    if (ownsAdventCalendar()) {
-        for (int k = 0; k < advent::ORNAMENT_COUNT; k++) {
-            if (!advent::isOpened(configMgr.config().adventOpened, advent::ornamentDoor(k))) continue;
-            drawAdventOrnament(tft, k, ADVENT_TREE_ORNAMENTS[k].x, ANIMAL_Y + ADVENT_TREE_ORNAMENTS[k].dy, 1);
-        }
+    for (int k = 0; k < advent::ORNAMENT_COUNT; k++) {
+        if (!isAdventOrnamentHung(k)) continue;
+        drawAdventOrnament(tft, k, ADVENT_TREE_ORNAMENTS[k].x, ANIMAL_Y + ADVENT_TREE_ORNAMENTS[k].dy, 1);
     }
 
     if (isChristmasPresentsShown()) {
@@ -3381,12 +3392,28 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
 // garland sags across the top between x 50 and 160, left of the badge column (x >= 168) and above
 // the left "Zz" (ANIMAL_Y+17). Everything else is flat wall (bgColor), which every text cell over
 // the backdrop erases to.
-static constexpr int FIREPLACE_MANTEL_DY = 36;
+//
+// While isMantelTreeShown() (COM-883) the mantel sits lower, to fit a small tree on it in place of
+// the wreath. The bricks and stockings hang from the mantel and move with it; the firebox doesn't.
+static constexpr int FIREPLACE_MANTEL_DY = 36, FIREPLACE_MANTEL_TREE_DY = 44;
 static constexpr int FIREPLACE_BRICK_X = 3, FIREPLACE_BRICK_W = 41;
-static constexpr int FIREPLACE_BRICK_DY = 42, FIREPLACE_BRICK_H = 50;     // ANIMAL_Y+42..+91
 static constexpr int FIREBOX_X = 12, FIREBOX_W = 23;                       // x 12–34
 static constexpr int FIREBOX_DY = 60, FIREBOX_H = 32;                      // ANIMAL_Y+60..+91, plus an arch above
 static constexpr int FIREPLACE_HEARTH_DY = 92;                              // ANIMAL_Y+92..+94
+// The mantel tree (COM-883), drawn only by Cozy Fireplace; Christmas Night keeps its own
+// full-size CHRISTMAS_TREE_*. MANTEL_TREE_SPOTS has one spot per Advent ornament, in rows of 1, 2
+// and 3 that don't touch each other or the star: a small light until that ornament is opened.
+static constexpr int MANTEL_TREE_X = FIREBOX_X + FIREBOX_W / 2;
+static constexpr ChristmasTier MANTEL_TREE_TIERS[] = {
+    {6, 19, 9}, {12, 29, 14}, {20, 40, 19},
+};
+static constexpr ChristmasPoint MANTEL_TREE_SPOTS[] = {
+    {23, 16}, {18, 25}, {29, 25}, {12, 36}, {23, 36}, {34, 36},
+};
+static_assert(sizeof(MANTEL_TREE_SPOTS) / sizeof(MANTEL_TREE_SPOTS[0]) == advent::ORNAMENT_COUNT,
+              "one mantel tree spot per Advent ornament");
+// Defined in the Theme weeks section below (it needs the local date).
+static bool isMantelTreeShown();
 // Each flame frame: the three flames' tip heights above the logs and the middle flame's lean.
 struct FlameFrame { int8_t left, mid, right, lean; };
 static constexpr FlameFrame FIREPLACE_FLAMES[] = {
@@ -3420,21 +3447,60 @@ static void drawFirebox(int frame) {
     tft.fillCircle(FIREBOX_X + FIREBOX_W - 4, logY + 2, 2, C_FIREPLACE_WOOD);
 }
 
-// A Christmas stocking hanging from the mantel at x, toe pointing toward `toe` (+1 right, -1 left).
-static void drawStocking(int x, int toe) {
-    const int top = ANIMAL_Y + FIREPLACE_MANTEL_DY + 5;
+// A Christmas stocking hanging at x from the mantel at ANIMAL_Y+mantelDy, toe pointing toward
+// `toe` (+1 right, -1 left).
+static void drawStocking(int x, int toe, int mantelDy) {
+    const int top = ANIMAL_Y + mantelDy + 5;
     tft.fillRect(x, top + 2, 6, 9, C_SANTA_RED);
     tft.fillEllipse(x + 3 + toe * 2, top + 11, 4, 2, C_SANTA_RED);
     tft.fillRect(x - 1, top, 8, 3, TFT_WHITE);  // cuff
+}
+
+// The wreath above the mantel, with a red bow at the bottom.
+static void drawMantelWreath() {
+    const int wx = MANTEL_TREE_X, wy = ANIMAL_Y + 21;
+    tft.fillCircle(wx, wy, 10, C_XMAS_TREE);
+    tft.fillCircle(wx, wy, 5, C_FIREPLACE_WALL);
+    tft.fillCircle(wx - 6, wy - 6, 1, C_SANTA_RED);
+    tft.fillCircle(wx + 7, wy - 3, 1, C_SANTA_RED);
+    tft.fillCircle(wx - 7, wy + 3, 1, C_SANTA_RED);
+    tft.fillTriangle(wx, wy + 9, wx - 5, wy + 6, wx - 5, wy + 12, C_SANTA_RED);
+    tft.fillTriangle(wx, wy + 9, wx + 5, wy + 6, wx + 5, wy + 12, C_SANTA_RED);
+}
+
+// The small tree standing on the lowered mantel (COM-883): lights, the Advent ornaments opened so
+// far, and a present on each side on Dec 25. Stays at x <= 46, left of the "Zz" column.
+static void drawMantelTree() {
+    const int tx = MANTEL_TREE_X, shelfY = ANIMAL_Y + FIREPLACE_MANTEL_TREE_DY;
+    tft.fillRect(tx - 3, shelfY - 4, 7, 4, C_XMAS_GOLD);  // pot
+    drawTreeTiers(tx, MANTEL_TREE_TIERS);
+    tft.fillTriangle(tx, ANIMAL_Y + 2, tx - 4, ANIMAL_Y + 8, tx + 4, ANIMAL_Y + 8, C_XMAS_GOLD);  // star
+    tft.fillTriangle(tx, ANIMAL_Y + 10, tx - 4, ANIMAL_Y + 4, tx + 4, ANIMAL_Y + 4, C_XMAS_GOLD);
+    for (int k = 0; k < advent::ORNAMENT_COUNT; k++) {
+        const int x = MANTEL_TREE_SPOTS[k].x, y = ANIMAL_Y + MANTEL_TREE_SPOTS[k].dy;
+        if (isAdventOrnamentHung(k)) drawAdventOrnament(tft, k, x, y, 1);
+        else tft.fillCircle(x, y, 1, CHRISTMAS_BULB_COLORS[k % 4]);
+    }
+    if (!isChristmasPresentsShown()) return;
+    for (int side = 0; side < 2; side++) {
+        const int x = side ? 40 : 0, y = shelfY - 7;
+        const uint16_t ribbon = side ? TFT_WHITE : C_XMAS_GOLD;
+        tft.fillRect(x, y, 7, 7, side ? C_XMAS_BULB_BLUE : C_SANTA_RED);
+        tft.drawFastVLine(x + 3, y, 7, ribbon);
+        tft.drawFastHLine(x, y + 2, 7, ribbon);
+        tft.drawPixel(x + 2, y - 1, ribbon);  // bow
+        tft.drawPixel(x + 4, y - 1, ribbon);
+    }
 }
 
 /**
  * "Cozy Fireplace" room theme (December-only legendary, COM-637): a warm red wall with a brick
  * fireplace in the left column, its fire flickering (see updateCozyFireplaceAnim()), two
  * stockings on the mantel, a wreath above it and a garland with berries sagging across the top
- * of the zone. See the FIREPLACE_* layout comment for why everything sits where it does. Uses the
- * same setViewport/resetViewport clipping as drawStarryNightBackground(), so it can draw the
- * whole scene on every small erase.
+ * of the zone. In December a small tree with the opened Advent ornaments takes the wreath's place
+ * (COM-883, see isMantelTreeShown()). See the FIREPLACE_* layout comment for why everything sits
+ * where it does. Uses the same setViewport/resetViewport clipping as drawStarryNightBackground(),
+ * so it can draw the whole scene on every small erase.
  *
  * @param x Left edge of the rect to repaint.
  * @param y Top edge of the rect to repaint (already clamped to the animal zone).
@@ -3460,33 +3526,28 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
         }
     }
 
-    // Wreath above the mantel, with a red bow at the bottom.
-    const int wx = FIREBOX_X + FIREBOX_W / 2, wy = ANIMAL_Y + 21;
-    tft.fillCircle(wx, wy, 10, C_XMAS_TREE);
-    tft.fillCircle(wx, wy, 5, C_FIREPLACE_WALL);
-    tft.fillCircle(wx - 6, wy - 6, 1, C_SANTA_RED);
-    tft.fillCircle(wx + 7, wy - 3, 1, C_SANTA_RED);
-    tft.fillCircle(wx - 7, wy + 3, 1, C_SANTA_RED);
-    tft.fillTriangle(wx, wy + 9, wx - 5, wy + 6, wx - 5, wy + 12, C_SANTA_RED);
-    tft.fillTriangle(wx, wy + 9, wx + 5, wy + 6, wx + 5, wy + 12, C_SANTA_RED);
+    const bool tree = isMantelTreeShown();
+    const int mantelDy = tree ? FIREPLACE_MANTEL_TREE_DY : FIREPLACE_MANTEL_DY;
+    if (tree) drawMantelTree();
+    else drawMantelWreath();
 
     // Brick chimney breast with staggered mortar joints, then the mantel shelf and the hearth.
-    const int by = ANIMAL_Y + FIREPLACE_BRICK_DY;
-    tft.fillRect(FIREPLACE_BRICK_X, by, FIREPLACE_BRICK_W, FIREPLACE_BRICK_H, C_FIREPLACE_BRICK);
-    for (int row = 0; row * 6 < FIREPLACE_BRICK_H; row++) {
+    const int by = ANIMAL_Y + mantelDy + 6, brickH = FIREPLACE_HEARTH_DY - mantelDy - 6;
+    tft.fillRect(FIREPLACE_BRICK_X, by, FIREPLACE_BRICK_W, brickH, C_FIREPLACE_BRICK);
+    for (int row = 0; row * 6 < brickH; row++) {
         int ry = by + row * 6;
         tft.drawFastHLine(FIREPLACE_BRICK_X, ry, FIREPLACE_BRICK_W, C_FIREPLACE_MORTAR);
         for (int jx = FIREPLACE_BRICK_X + (row % 2 ? 4 : 10); jx < FIREPLACE_BRICK_X + FIREPLACE_BRICK_W; jx += 12) {
             tft.drawFastVLine(jx, ry, 6, C_FIREPLACE_MORTAR);
         }
     }
-    tft.fillRect(0, ANIMAL_Y + FIREPLACE_MANTEL_DY, 47, 5, C_XMAS_TRUNK);
-    tft.drawFastHLine(0, ANIMAL_Y + FIREPLACE_MANTEL_DY + 5, 47, C_FIREPLACE_WOOD);
+    tft.fillRect(0, ANIMAL_Y + mantelDy, 47, 5, C_XMAS_TRUNK);
+    tft.drawFastHLine(0, ANIMAL_Y + mantelDy + 5, 47, C_FIREPLACE_WOOD);
     tft.fillRect(0, ANIMAL_Y + FIREPLACE_HEARTH_DY, 47, 3, C_XMAS_TRUNK);
 
     drawFirebox(fireplaceFlameFrame);
-    drawStocking(5, 1);
-    drawStocking(36, -1);
+    drawStocking(5, 1, mantelDy);
+    drawStocking(36, -1, mantelDy);
 
     tft.resetViewport();
 }
@@ -5115,7 +5176,7 @@ static bool isChristmasWeekActive() {
  * Whether the Christmas Night backdrop should include the presents under the tree: on Dec 25 in
  * Auto mode, or at any time in Preview mode, like isHalloweenGhostShown().
  *
- * @return true when drawChristmasNightBackground() should draw the presents.
+ * @return true when drawChristmasNightBackground() and drawMantelTree() should draw the presents.
  */
 static bool isChristmasPresentsShown() {
     uint8_t mode = configMgr.config().themeWeekChristmasMode;
@@ -5151,6 +5212,15 @@ static bool isChristmasStoreOpen() {
     int mmdd = localTodayMmdd();
     return mmdd >= 1201 && mmdd <= 1231;
 }
+
+/**
+ * Whether Cozy Fireplace shows its mantel tree instead of the wreath (COM-883): all of December or
+ * in Christmas Preview, the same window as the Christmas store. It needs no Advent calendar; the
+ * tree just has lights without one.
+ *
+ * @return true when drawCozyFireplaceBackground() should draw the tree.
+ */
+static bool isMantelTreeShown() { return isChristmasStoreOpen(); }
 
 // ── Advent calendar (COM-655) ─────────────────────────────────────────────────────────
 // A one-year legendary store item: one door a day from Dec 1 to 25. The schedule and date math
@@ -5327,9 +5397,9 @@ static void revertThemeWeekCosmetics() {
 // tick (see that call site). The admin page's handlers call it directly too, so a schedule or
 // mode change takes effect on the very same request rather than waiting for the next tick.
 //
-// It also repaints the backdrop once when the Halloween ghost or the Christmas presents appear or
-// disappear (local midnight going into and out of Oct 31 / Dec 25, or a Preview toggle), since
-// that change otherwise wouldn't redraw anything.
+// It also repaints the backdrop once when the Halloween ghost, the Christmas presents or Cozy
+// Fireplace's mantel tree appear or disappear (local midnight going into and out of Oct 31 /
+// Dec 25 / December, or a Preview toggle), since that change otherwise wouldn't redraw anything.
 //
 // Bails out entirely while the clock hasn't NTP-synced yet (flashSaleNow() < 0) rather than
 // letting isBirthdayWeekActive()/isHalloweenWeekActive() report that as "inactive" — a device
@@ -5352,11 +5422,20 @@ static void checkThemeWeekTransition() {
         ghostShown = ghost;
         if (equippedRoomThemeIndex() == ROOM_THEME_IDX_HAUNTED_NIGHT) dirty.animalBg = true;
     }
+    // The two backdrops with a tree, both of which show the presents and the Advent ornaments.
+    const bool christmasTreeTheme = equippedRoomThemeIndex() == ROOM_THEME_IDX_CHRISTMAS ||
+                                    equippedRoomThemeIndex() == ROOM_THEME_IDX_COZY_FIREPLACE;
     static bool presentsShown = false;
     bool presents = isChristmasPresentsShown();
     if (presents != presentsShown) {
         presentsShown = presents;
-        if (equippedRoomThemeIndex() == ROOM_THEME_IDX_CHRISTMAS) dirty.animalBg = true;
+        if (christmasTreeTheme) dirty.animal = dirty.animalBg = true;
+    }
+    static bool mantelTreeShown = false;
+    bool mantelTree = isMantelTreeShown();
+    if (mantelTree != mantelTreeShown) {
+        mantelTreeShown = mantelTree;
+        if (equippedRoomThemeIndex() == ROOM_THEME_IDX_COZY_FIREPLACE) dirty.animal = dirty.animalBg = true;
     }
     // Advent ornaments (COM-655) depend on ownership, which needs the synced clock: a backdrop
     // painted before NTP synced at boot has none, so repaint once ownership or the opened doors
@@ -5365,7 +5444,7 @@ static void checkThemeWeekTransition() {
     uint32_t ornaments = ownsAdventCalendar() ? (configMgr.config().adventOpened | (1u << 31)) : 0;
     if (ornaments != ornamentState) {
         ornamentState = ornaments;
-        if (equippedRoomThemeIndex() == ROOM_THEME_IDX_CHRISTMAS) dirty.animalBg = true;
+        if (christmasTreeTheme) dirty.animal = dirty.animalBg = true;
     }
 }
 
@@ -7945,7 +8024,7 @@ static void handleConfigAdventDayPost() {
  * POST /config/admin/themeweek/advent-reset: shuts every Advent door again and forgets the gift
  * record, and with `ownership` also un-buys this year's calendar. For testing: rewards already
  * granted (points, items, coupons, vouchers) are kept. Repaints the backdrop, since opened
- * ornaments hang on the Christmas Night tree.
+ * ornaments hang on the Christmas Night and Cozy Fireplace trees.
  */
 static void handleConfigAdventResetPost() {
     AppConfig& c = configMgr.config();
