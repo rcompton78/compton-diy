@@ -12,7 +12,8 @@ store on January 1, but anything bought stays yours. From November 15 to Decembe
 section also sells a legendary Advent calendar: once bought, a gift icon on the clock opens a
 door a day from December 1 to 25 (points, surprise items, 50%-off coupons, jokes, ornaments for
 the Christmas Night tree, and on Christmas Day 100 points plus a voucher for any free item).
-Missed doors can be opened until December 31, and it lasts one Christmas. It's all configurable from a web UI served by the device itself. A few times a year
+Missed doors can be opened until December 31, and it lasts one Christmas. A 50%-off coupon can
+also be added at any time of year from the hidden Admin page's Coupons page. It's all configurable from a web UI served by the device itself. A few times a year
 the cat gets a seasonal theme week: Halloween (Oct 24–31) dresses it in a witch hat and
 candy-corn sunglasses in front of a Haunted Night backdrop, Christmas (Dec 1–26) brings a Santa
 hat, Christmas tree glasses and a snowy Christmas Night backdrop (with presents under the tree

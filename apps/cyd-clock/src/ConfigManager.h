@@ -135,8 +135,9 @@ struct AppConfig {
     // What each of the three gift doors gave, one byte each (byte 0 = the first gift door),
     // packed by main.cpp's packAdventGift(); 0xFF = not opened yet, or the points fallback.
     uint32_t adventGifts = 0xFFFFFFFF;
-    // Unspent 50%-off coupons and Christmas vouchers (a free item). Never expire, and kept
-    // across years even though the calendar itself lapses.
+    // Unspent 50%-off coupons (from the calendar, or added on /config/admin/coupons, COM-882)
+    // and Christmas vouchers (a free item). Never expire, and kept across years even though the
+    // calendar itself lapses.
     uint8_t adventCoupons  = 0;
     uint8_t adventVouchers = 0;
     // Admin-page test setting, only used while the Christmas theme week is in Preview:
