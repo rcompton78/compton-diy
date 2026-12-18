@@ -3394,7 +3394,9 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
 // the backdrop erases to.
 //
 // While isMantelTreeShown() (COM-883) the mantel sits lower, to fit a small tree on it in place of
-// the wreath. The bricks and stockings hang from the mantel and move with it; the firebox doesn't.
+// the wreath (its star reaches up to ANIMAL_Y+2). The bricks and stockings hang from the mantel and
+// move with it; the firebox doesn't, so the stocking toes then overlap its flicker rect slightly.
+// That's safe only because updateCozyFireplaceAnim() repaints the whole scene clipped to that rect.
 static constexpr int FIREPLACE_MANTEL_DY = 36, FIREPLACE_MANTEL_TREE_DY = 44;
 static constexpr int FIREPLACE_BRICK_X = 3, FIREPLACE_BRICK_W = 41;
 static constexpr int FIREBOX_X = 12, FIREBOX_W = 23;                       // x 12–34
@@ -3554,8 +3556,8 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
 
 /**
  * Flickers Cozy Fireplace's fire, called every awake loop() tick: every 120–300 ms it switches to
- * another FIREPLACE_FLAMES frame and repaints just the firebox, which sits where nothing else is
- * ever drawn (see the FIREPLACE_* layout comment). The sleep-window peek scene stays static (the
+ * another FIREPLACE_FLAMES frame and repaints just the firebox's slice of the backdrop, where
+ * nothing outside the backdrop is ever drawn (see the FIREPLACE_* layout comment). The sleep-window peek scene stays static (the
  * fire holds its current frame), and the state resets while another theme is equipped.
  *
  * @param now The loop's millis() reading.
