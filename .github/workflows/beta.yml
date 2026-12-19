@@ -48,8 +48,6 @@ jobs:
 
       - name: Firmware build setup
         uses: ./.github/actions/firmware-setup
-        with:
-          npm-token: ${{ secrets.NPM_TOKEN }}
 
       # Its own run-number sequence, so a beta version never equals a release's.
       - name: Compute version

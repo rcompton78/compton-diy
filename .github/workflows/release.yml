@@ -52,8 +52,6 @@ jobs:
       # Shared with beta.yml (COM-866): persistent caches, PlatformIO, ESPHome, pnpm, Node deps.
       - name: Firmware build setup
         uses: ./.github/actions/firmware-setup
-        with:
-          npm-token: ${{ secrets.NPM_TOKEN }}
 
       - name: Compute version
         id: version
