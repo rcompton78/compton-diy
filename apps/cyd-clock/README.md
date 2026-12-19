@@ -1,9 +1,10 @@
 # CYD Clock
 
-A desk clock/timer firmware for the "Cheap Yellow Display" (ESP32-2432S028R) and
-Freenove ESP32-S3 2.8" boards. Shows the time, date, and local weather, doubles as a
-countdown timer/stopwatch, and includes a virtual pet cat with care mechanics,
-gamified points/levels, and a cosmetics store (colors, hats, glasses, chest badges, stuffies,
+A desk clock firmware for the "Cheap Yellow Display" (ESP32-2432S028R) and
+Freenove ESP32-S3 2.8" boards. Shows the time, date, and local weather, and
+includes a virtual pet cat you look after with the four buttons along the bottom of the screen
+(play, treat, water, and meds, which lights up only when the cat is sick), with
+gamified points/levels and a cosmetics store (colors, hats, glasses, chest badges, stuffies,
 toys, room themes, plus a few pricey legendary items like a Sorting Hat, Hogwarts and Gryffindor chest badges, a Hogwarts at Night room theme, and a Haunted Pumpkin
 Patch room theme that's only sold in October but stays yours all year once bought). Every December
 the store also opens a Christmas section with a legendary Cozy Fireplace room theme, Reindeer

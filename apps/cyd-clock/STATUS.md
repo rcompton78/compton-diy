@@ -8,7 +8,6 @@
 - NTP sync working — correct time and date displayed
 - Portrait layout (`rotation=0`, 240×320, USB at bottom) confirmed correct orientation
 - Clock screen: `HH:MM` (font 7, large), seconds (font 4), date, weather row
-- Timer screen: tap anywhere on clock to switch, tap to pause/resume, resets back to clock when done
 - Flicker fixed — text draws with `TFT_BLACK` background (no `fillScreen` in draw loop)
 - **No grey strip** — display driver was wrong (ILI9341 on an ST7789 panel). Fixed by switching to `ST7789_DRIVER=1` + `TFT_INVERSION_ON=1` + `CGRAM_OFFSET=1`
 
@@ -28,14 +27,11 @@ Portrait 240×320, USB at bottom:
 │  12:34  ²³  18C Clear│  ← 40px header (clock + weather, always on)
 ├─────────────────────┤  y=40
 │                     │
-│    pixel cat        │  ← 175px animal zone (touch to feed)
+│    pixel cat        │  ← 225px animal zone (cat, room theme, name, badges)
 │   (animated)        │
 │                     │
-│   tap to feed       │
-├─────────────────────┤  y=215
-│  [1m] [5m][10m][30m]│  ← 50px quick-pick buttons
 ├─────────────────────┤  y=265
-│  05:00      [||] [X]│  ← 55px timer row (font 6 digits)
+│ [yarn][fish][drop][+]│  ← 55px care-button strip (play, treat, water, meds)
 └─────────────────────┘  y=320
         [USB]
 ```
@@ -44,19 +40,16 @@ Portrait 240×320, USB at bottom:
 - **Header**: HH:MM + seconds + weather temp/description, redraws every second
 - **Pixel cat**: white cat with ears, eyes (blink every 4s), whiskers, nose, paws, tail
   - Idle: neutral expression, slow blink
-  - Happy (3s): big W-smile + sparkles — triggered by tapping the animal zone
-  - Celebrating (6s): bounce + sparkles — triggered automatically when timer finishes
-- **Quick-pick buttons**: [1m] [5m] [10m] [30m] — tap to start that timer, active button highlighted
-- **Timer row**: MM:SS in font 6 (green=running, yellow=paused, red=finished)
-  - [||/▶] button: pause / resume
-  - [X] button: reset timer and clear active pick
+  - Celebrating (3s): bounce + sparkles after a care action
+- **Care-button strip** (COM-887): four fixed buttons; meds is greyed out unless the cat is sick,
+  and all four grey out and ignore taps while the cat sleeps
 - Dirty-flag rendering — only redraws zones that changed, no flicker
 
 ## Freenove ESP32-S3 CYD Bring-up
 
 - Board attaches as `/dev/ttyACM0` (native USB-Serial/JTAG) rather than `/dev/ttyUSB0`
 - Colors were inverted on first flash (white background, black cat) — `tft.invertDisplay(false)` in `setup()` was unconditionally undoing the `TFT_INVERSION_ON=1` build flag needed for this panel; now guarded to `BOARD_CYD` only
-- Touch, backlight, and full app (clock/weather/timer/config UI) confirmed working
+- Touch, backlight, and full app (clock/weather/config UI) confirmed working
 - Flash: `pnpm nx run cyd-clock:flash-freenove-s3`
 
 ## Known Issues
@@ -130,8 +123,8 @@ Confirmed Open-Meteo serves plain HTTP (no forced HTTPS redirect), so
 Added a third store cosmetic category, `RoomTheme`, mirroring the `Stuffy`/`BlanketColor`
 catalog-driven pattern (purchase → own → equip → render). Backed by a shared
 `zoneFillRect()`/`zoneBgColor()` primitive that all animal-zone erasures (cat box, sparkles,
-points, name label, Zz overlay, meds-button hide) now go through instead of a hardcoded
-black fill, so the equipped theme's backdrop shows across the *entire* 240×175 animal zone,
+points, name label, Zz overlay) now go through instead of a hardcoded
+black fill, so the equipped theme's backdrop shows across the *entire* animal zone (240×225 since COM-887),
 at all times (not just the sleep-peek scene like blankets/stuffies) — without reintroducing
 the full-zone-redraw flicker bug DIY-8 originally fixed. A new one-shot `dirty.animalBg`
 flag repaints the full zone only when the backdrop actually changes (boot, theme
@@ -555,14 +548,12 @@ Nov 1 00:00 local time, every year**, with no setup, and reverts on its own afte
   - **Candy Corn Sunglasses**: yellow/orange/white point-down lenses with a charcoal outline.
     The eye rect is repainted with fur color first, so no sclera peeks out beside the narrow
     tip. On tabby/calico cats this covers the head pattern in that rect, the same as a blink.
-  - **Jack-o'-lantern is night-only by choice.** It sits behind the Play button, so it only
-    shows in the sleep-window peek scene, where the action buttons are hidden. No floor spot
-    clears the buttons and name label, and the user chose to keep it as a night touch.
+  - **Jack-o'-lantern**: night-only at first, hidden behind the Play button by day. It has shown
+    all day since COM-887 moved the buttons out of the scene.
   - **Oct 31 only**: a small white ghost on the left side of Haunted Night, in open sky
-    between the moon and the (sick-only) Meds button. It's plain backdrop art, not an animation.
-    It first sat on the right, but on hardware the always-on Water button covered it. Placement
-    has to avoid every animal-zone overlay, not just the cat: the Play/Meds/Water/Treat
-    buttons, the boredom "Zz" marks (x 48–70 on the left), the sparkle ring and the badge
+    below the moon. It's plain backdrop art, not an animation. It first sat on the right, but on
+    hardware the Water button (in the scene until COM-887) covered it. Placement has to avoid
+    every animal-zone overlay, not just the cat: the cat's name, the boredom "Zz" marks (x 48–70 on the left), the sparkle ring and the badge
     column. The moon was shrunk to r20 for the same reason, to keep it clear of the Zz.
     `checkThemeWeekTransition()` forces one backdrop repaint when it appears or disappears.
 - **A stuffy was deliberately skipped.** The card offered a pumpkin or ghost stuffy, but a
@@ -668,7 +659,7 @@ on every fur colour and room theme with the store listing, is in the COM-382 Art
 The third legendary item and the first legendary room theme: a navy sky with Starry Night's star
 field and a small moon, and a black castle silhouette standing on the Black Lake. It has a
 crenellated curtain wall, a great hall with two keep towers behind the cat, two tall towers in
-the gaps between the buttons and the cat, and two turrets peeking over the Meds and Water buttons,
+the gaps on either side of the cat, and two turrets nearer the screen edges,
 with 20 warm windows. A mockup with both animations is in the COM-378 Artifact.
 
 - **Price and store.** It reuses `STORE_COST_LEGENDARY` (350), so it gets the ★ LEGENDARY tag from
@@ -682,18 +673,19 @@ with 20 warm windows. A mockup with both animations is in the COM-378 Artifact.
   are fixed at 9 and 10, with a `static_assert` that both cost 0. Ownership, equip, backup and
   restore already went through the full catalog and the `uint16_t` bitmask, so they needed no
   change.
-- **The lake is the sky colour on purpose.** The cat's name sits on it, and the name, the "Zz"
-  marks and the points text all print over a box of the theme's `bgColor`. With the lake and sky
+- **The lake is the sky colour on purpose.** The "Zz" marks and the points text print over a box
+  of the theme's `bgColor` (so did the cat's name, which sits on the lake, until COM-887). With the lake and sky
   both `C_HOGWARTS_SKY` there are no boxes. The castle art also stays out of the right-hand "Zz"
-  box (x 188–210, y 114–128) and the badge column's text (x≥168, y<112).
+  box (x 188–210, y 164–178) and the badge column's text (x≥168, y<112).
 - **Animations** (`updateHogwartsNightAnim()`, called every awake `loop()` tick):
   - *Window flicker:* every 6–15 s one of 8 windows goes dark for 1–3 s.
   - *Shooting star:* every 1–3 min a streak crosses the top-left sky in 9 frames (about 0.5 s).
   - Both repaint only their own pixels through `zoneFillRect()`, so they're limited to spots
     nothing is drawn over while they run. The flicker windows are in the tall towers
-    (x 56–69 and 171–184, the gaps between the side buttons and the cat's clear rect) and in
-    the turret tops above the Meds/Water buttons. The star's path is above the moon and the
-    left "Zz", left of the cat's clear rect.
+    (x 56–69 and 171–184) and in the turret tops, where no cat art or overlay is drawn. The
+    right-arm clear rect does cover part of the right tower, which is safe because the backdrop
+    redraw reads the window state. The star's path is above the moon and the left "Zz", left of
+    the cat's main clear rect.
   - `drawHogwartsNightBackground()` reads the animation state (`hogwartsDarkWindow`,
     `hogwartsStarFrame`), so the many small erases elsewhere in the zone never bring back a dark
     window or wipe a star mid-flight.
@@ -935,10 +927,8 @@ was the "flickering jack-o'-lantern eyes" idea in `STORE_IDEAS.md`.
   mist. The moon and house stay left of x=48, and every hill crest is below y=134.
 - **Lanterns.** `PUMPKIN_PATCH_LANTERNS[]` holds two small (15×13) lanterns in the only floor gaps
   nothing is ever drawn over (x 55–69 and 170–184, which they fill, under the side sparkles, above the name strip),
-  and two big static ones in the bottom corners, where the Play/Treat (and Water) buttons go. The
-  corner ones are only drawn in the sleep-window peek scene, which hides the buttons: on-device,
-  the buttons left just a cut-off sliver of each showing during the day. `updatePumpkinPatchAnim()`
-  repaints the backdrop once whenever the peek scene starts or ends, to add or remove them.
+  and two big static ones in the bottom corners. The corner ones were only drawn in the sleep-window
+  peek scene while the care buttons sat there; they show all day since COM-887.
 - **Animations** (`updatePumpkinPatchAnim()`, called every awake `loop()` tick right after
   `updateHogwartsNightAnim()`):
   - *Flicker:* each small lantern gutters on its own timer, dim (`C_PUMPKIN_FACE_DIM`) for
@@ -946,8 +936,8 @@ was the "flickering jack-o'-lantern eyes" idea in `STORE_IDEAS.md`.
     same pixels, all on the pumpkin's body, so a switch just redraws the face
     (`drawJackOLanternFace()`) without any erase, and there's nothing to tear.
   - *Bat:* every 30–60 s (the first one 10–30 s after the theme is equipped or the peek scene
-    ends) a bat flaps up across the moon and out through the top of the zone. That takes 11
-    frames at 120 ms each (about 1.3 s), alternating `drawBat()` and `drawBatWingsDown()`.
+    ends) a bat flaps up across the moon and out through the top of the zone. That takes 17
+    frames at 120 ms each (about 2 s; 11 before COM-887's taller zone), alternating `drawBat()` and `drawBatWingsDown()`.
     Each frame repaints one rect covering the old and new bat through `zoneFillRect()`. The path
     keeps the wingtips left of x=48 while level with the left "Zz" marks, and well clear of the
     cat's clear rect.
@@ -1196,16 +1186,14 @@ wrap handling (see COM-513).
     sagging across the top (mostly behind the cat's head, ending at x=157 so it stays out of the
     badge column), and a lit tree with a gold star on a small snow mound in the left column.
     The first version also had snowdrifts behind the buttons, but on the device they framed each
-    button in a white box, so they were dropped. The name strip stays plain navy (the theme's
-    bgColor) because the label erases its glyph cells with bgColor, the same reason as
-    Hogwarts' lake.
+    button in a white box, so they were dropped. With the buttons out of the scene, COM-887 added
+    snowy ground (`C_XMAS_DRIFT`), which also runs behind the cat's name.
   - **Dec 25 only**: three presents at the foot of the tree. Placement follows the COM-379 ghost
-    lesson: the tree sits at x<=46 (left of the "Zz" column), and the trunk (ANIMAL_Y+90), the
-    presents (+92) and the snow mound (+95) all end above the Meds button (ANIMAL_Y+96), so
-    nothing ever covers them.
+    lesson: the tree and presents sit at x<=46 (left of the "Zz" column) and the snow mound, which
+    reaches x=52, is well below the "Zz" marks, so nothing ever covers them. They stand on the snowy ground since COM-887.
     `checkThemeWeekTransition()` repaints the backdrop once when they appear or disappear.
-  - Snowflakes avoid the "Zz" boxes, the badge column and the name strip, since
-    those print text with a bgColor box.
+  - Snowflakes avoid the "Zz" boxes and the badge column, since those print text with a bgColor
+    box, and the name strip.
 - **Admin override**: a Christmas Auto/Preview/Off select on `/config/admin/themeweek`, posting
   to `/config/admin/themeweek/christmas`, persisted as `themeWeekChristmasMode` and included in
   backups. Preview forces the full look, presents included. The Halloween and Christmas POST
@@ -1233,8 +1221,8 @@ only buying is limited, and anything bought stays owned and equippable all year.
     red wall (also the bgColor) with a brick fireplace, stockings and a wreath in the left column,
     and a garland across the top. The fire flickers between three flame frames every 120–300 ms
     (`updateCozyFireplaceAnim()`), repainting only the firebox. It follows the COM-379/COM-378
-    placement rules: the fireplace is at x<=46, left of the "Zz" column, and ends at ANIMAL_Y+94,
-    above the Meds button. The garland ends at x=160, left of the badge column, so nothing is
+    placement rules: the fireplace is at x<=46, left of the "Zz" column, and stands on the wooden floor
+    COM-887 added. The garland ends at x=160, left of the badge column, so nothing is
     ever drawn over an animated pixel.
   - **Reindeer Antlers** (100), `ACCESSORY_IDX_REINDEER_ANTLERS` = 14: tan antlers with a dark
     2px outline and a holly sprig, inside drawCat()'s clear rect and above the blink rect.
@@ -1384,6 +1372,31 @@ the host.
   next redraw.
 - **Flash** (against master f9ab876, with COM-882): `cyd` 1,237,577 → 1,238,001 B (+424 B, 94.5%),
   `freenove-s3` 1,191,185 → 1,191,657 B (+472 B, 35.7%).
+
+## Care-Button Strip, Timer Removed (COM-887, 2026-12-18)
+
+The countdown timer and stopwatch are gone (quick-pick buttons, timer row, `TimerWidget`,
+`StopwatchWidget`, the finished-timer celebration), and the care buttons moved out of the cat scene
+into a strip along the bottom. Picked from three mockups drawn by compiling the firmware's own
+drawing code on the host.
+
+- **Layout**: header 40 px, animal zone 225 px (was 175), strip 55 px. The cat is the same size,
+  50 px lower. Name, level, points, sale and the Advent icon stay in the scene.
+- **Strip** (`drawCareStrip()`): play, treat, water, meds, each a full 60 px wide touch target.
+  `careButtonActive()` decides both whether a button is lit and whether it takes taps. It's repainted
+  only when that changes, so care animations don't flicker it. `C_STRIP_BG` is its one background
+  colour (COM-888 will make it buyable).
+- **Themes**: ground-level art moved down to the new floor. Cozy Fireplace gained a wooden floor and
+  a snowy window, Christmas Night snowy ground, 6-7 a fourth pair, and Pumpkin Patch's corner
+  lanterns and Haunted Night's jack-o'-lantern now show by day.
+- **Name label** is drawn without a background colour, so a theme can run its floor behind it.
+- **Bounce trail fixed**: some right-arm stuffies (e.g. Eevee) and the Mini Hockey Stick left stray
+  pixels beside the cat after a celebration, already the case before this change.
+- **Checked on the host**: every theme × right-arm stuffy or toy × cat state redraws back to a pixel-identical scene,
+  and so do the three animated themes over two simulated minutes.
+- **Flash** (against master 4376eda): `cyd` 1,238,001 → 1,236,121 B (-1,880 B, 94.3%),
+  `freenove-s3` 1,191,657 → 1,189,745 B (-1,912 B, 35.6%). Font 6 stays: the Advent calendar's
+  reveal card uses it.
 
 ## Branch & Files
 
