@@ -8,11 +8,6 @@ description: >-
   Keep both workflows on this action so beta builds stay byte-for-byte what a
   release would build.
 
-inputs:
-  npm-token:
-    description: Token for the private npm registry (secrets.NPM_TOKEN).
-    required: true
-
 runs:
   using: composite
   steps:
@@ -74,12 +69,6 @@ runs:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 20
-
-    - name: Configure private registry auth
-      shell: bash
-      env:
-        NPM_TOKEN: ${{ inputs.npm-token }}
-      run: echo "//rcompton78.bytesafe.dev/r/compton/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
 
     - name: Install Node dependencies
       shell: bash
