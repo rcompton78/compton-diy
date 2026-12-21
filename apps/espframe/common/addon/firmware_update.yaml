@@ -95,6 +95,11 @@ globals:
   - id: firmware_update_in_progress
     type: bool
     initial_value: 'false'
+  # The LVGL page to go back to if the update fails; -1 when the "Updating…"
+  # page isn't showing.
+  - id: firmware_update_previous_page
+    type: int
+    initial_value: '-1'
   # The manifest URL update checks use; empty means checks are off.
   - id: firmware_source_url
     type: std::string
@@ -118,9 +123,10 @@ script:
   # image decoder in internal RAM; with them open, the OTA's own TLS session
   # can fail to allocate (mbedtls -0x7F00). (The P4 builds keep mbedTLS in
   # PSRAM since COM-858, but esp-aes's DMA buffers and the decoders are still
-  # internal.) Aborting them frees that memory without touching the decoded
-  # photos in PSRAM, so the screen keeps its photo. Must not delay: the OTA
-  # connects as soon as this returns. The heap figures logged are internal
+  # internal.) Aborting them frees that memory. Then it swaps the photo for the
+  # "Updating…" page, unless the screen is asleep. Must not delay: the OTA
+  # connects as soon as this returns and blocks the main loop until it ends,
+  # so the page is drawn here with lv_refr_now(). The heap figures logged are internal
   # DMA-capable RAM, the pool TLS needs, as in IMMICH-DIAG's int_free.
   - id: firmware_update_pause_slideshow
     mode: restart
@@ -148,6 +154,13 @@ script:
           id(immich_portrait_right).abort_download();
           id(immich_portrait_preload_left).abort_download();
           id(immich_portrait_preload_right).abort_download();
+          const bool asleep = id(screensaver_display_off_active) || id(backlight_manual_off) ||
+                              id(screen_schedule_asleep);
+          if (!asleep && id(firmware_update_previous_page) < 0) {
+            id(firmware_update_previous_page) = (int) id(lvgl_comp).get_current_page();
+            id(lvgl_comp).show_page(id(firmware_update_page)->index, LV_SCREEN_LOAD_ANIM_NONE, 0);
+            lv_refr_now(nullptr);
+          }
           ESP_LOGI("firmware", "Slideshow paused (internal heap free %u, largest block %u)",
                    (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
                    (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
@@ -159,6 +172,11 @@ script:
     then:
       - lambda: |-
           id(firmware_update_in_progress) = false;
+          // The slideshow restart below only shows a page once Immich is set up.
+          if (id(firmware_update_previous_page) >= 0) {
+            id(lvgl_comp).show_page(id(firmware_update_previous_page), LV_SCREEN_LOAD_ANIM_NONE, 0);
+            id(firmware_update_previous_page) = -1;
+          }
           if (id(firmware_update_reboot_pending)) {
             id(firmware_update_reboot_pending) = false;
             global_preferences->sync();

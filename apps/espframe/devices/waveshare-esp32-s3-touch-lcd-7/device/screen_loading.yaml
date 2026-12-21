@@ -98,6 +98,38 @@ lvgl:
     - id: screen_off_page
       bg_color: 0x000000
       scrollable: false
+    # Shown by firmware_update_pause_slideshow while an update installs.
+    - id: firmware_update_page
+      bg_color: 0x000000
+      scrollable: false
+      widgets:
+        - obj:
+            align: center
+            width: 438
+            height: SIZE_CONTENT
+            bg_opa: 0%
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            layout:
+              type: flex
+              flex_flow: COLUMN
+              flex_align_main: center
+              flex_align_cross: center
+              pad_row: 24
+            widgets:
+              - label:
+                  text: "Updating…"
+                  text_font: noto_400_28_font
+                  text_color: 0xFFFFFF
+                  width: 438
+                  text_align: center
+              - label:
+                  text: "The frame will restart shortly"
+                  text_font: noto_400_19_font
+                  text_color: 0x888888
+                  width: 438
+                  text_align: center
 
 # -----------------------------------------------------------------------------
 # Boot sequence: progress steps, backlight on, then show WiFi setup if not connected

@@ -16,6 +16,7 @@ ESPHome component that provides shared C++ helpers for the Espframe-for-Immich d
 | `date_utils.h` | Month names, URL normalization, and human‑readable date/time-ago formatting. |
 | `immich_helpers.h` | Immich API request state, retry/cooldown transitions, search body builders, UUID helpers, and JSON asset parsing. |
 | `sun_calc.h` | Timezone coordinate lookup and NOAA-based sunrise/sunset calculation. |
+| `system_restart.cpp` | ESP32-P4 only: makes every software restart a full system reset, so the link to the Wi-Fi chip can't come back stuck (COM-880). |
 
 ## Constants
 
