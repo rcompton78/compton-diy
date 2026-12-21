@@ -346,8 +346,12 @@ inline int next_immich_companion_step(int step, const std::string &day,
                                       const ImmichDateRange &range, bool memories,
                                       std::string &extra) {
   if (step < 0) step = 0;
-  const ImmichDateRange no_range;
-  const ImmichDateRange &limits = memories ? no_range : range;
+  ImmichDateRange own_year;
+  if (memories && day.size() >= 10) {
+    own_year.from = day.substr(0, 4) + "-01-01";
+    own_year.to = day.substr(0, 4) + "-12-31";
+  }
+  const ImmichDateRange &limits = memories ? own_year : range;
   const int last_step = memories ? 1 : 3;
   for (; step <= last_step; step++) {
     if (step <= 1) {
@@ -369,11 +373,13 @@ struct ImmichCompanionCandidate {
 };
 
 // Index of the photo to pair with `primary_asset_id`, or -1. Photos in `avoid`
-// (recently shown, or about to be) are used only when nothing else fits.
+// (recently shown, or about to be) are used only when nothing else fits, and
+// then `repeat` is set so the caller can look further first.
 inline int pick_immich_companion_index(const std::vector<ImmichCompanionCandidate> &candidates,
                                        const std::string &primary_asset_id,
-                                       const std::vector<std::string> &avoid) {
-  int repeat = -1;
+                                       const std::vector<std::string> &avoid, bool &repeat) {
+  int repeat_index = -1;
+  repeat = false;
   for (size_t i = 0; i < candidates.size(); i++) {
     const auto &candidate = candidates[i];
     if (candidate.asset_id.empty() || !candidate.is_portrait) continue;
@@ -386,9 +392,10 @@ inline int pick_immich_companion_index(const std::vector<ImmichCompanionCandidat
       }
     }
     if (!avoided) return static_cast<int>(i);
-    if (repeat < 0) repeat = static_cast<int>(i);
+    if (repeat_index < 0) repeat_index = static_cast<int>(i);
   }
-  return repeat;
+  repeat = repeat_index >= 0;
+  return repeat_index;
 }
 
 inline std::vector<std::string> split_uuid_csv(const std::string &csv) {
@@ -892,12 +899,14 @@ inline std::string pick_immich_timeline_asset_id(const std::string &body,
 }
 
 // Picks the pair's second photo out of a /api/search/random response. False when
-// the response holds no other portrait photo.
+// the response holds no other portrait photo. `repeat` is set when the only
+// choice was one of the photos in `avoid`.
 inline bool find_immich_portrait_companion(const std::string &body,
                                            const std::string &base_url,
                                            const std::string &primary_asset_id,
                                            const std::vector<std::string> &avoid,
-                                           CompanionMeta &out) {
+                                           CompanionMeta &out, bool &repeat) {
+  repeat = false;
   auto doc = esphome::json::parse_json(body);
   if (doc.isNull() || !doc.is<JsonArray>()) return false;
 
@@ -909,7 +918,7 @@ inline bool find_immich_portrait_companion(const std::string &body,
     candidates.push_back({meta.asset_id, meta.is_portrait});
   }
 
-  int pick = pick_immich_companion_index(candidates, primary_asset_id, avoid);
+  int pick = pick_immich_companion_index(candidates, primary_asset_id, avoid, repeat);
   if (pick < 0) return false;
 
   ImmichAssetMeta meta;

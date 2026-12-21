@@ -449,7 +449,16 @@ script:
               case SLIDESHOW_COMMAND_DISPLAY_PORTRAIT_PAIR:
                 id(immich_display_portrait_pair).execute();
                 break;
+              case SLIDESHOW_COMMAND_ABORT_PAIR_DOWNLOADS:
+                id(deferred_portrait_left_update).stop();
+                id(deferred_portrait_right_update).stop();
+                id(immich_portrait_left).abort_download();
+                id(immich_portrait_right).abort_download();
+                break;
               case SLIDESHOW_COMMAND_START_PRELOAD_LEFT: {
+                // A right image still loading for an earlier preload isn't this pair's.
+                id(deferred_preload_right_update).stop();
+                id(immich_portrait_preload_right).abort_download();
                 int s = cmd.slot >= 0 ? cmd.slot : id(espframe_core).slideshow().state().companion_target_slot;
                 auto &meta = get_slot(s, id(espframe_core).slideshow().state().slot0, id(espframe_core).slideshow().state().slot1, id(espframe_core).slideshow().state().slot2);
                 id(immich_portrait_preload_left).set_url(meta.image_url);
@@ -751,7 +760,8 @@ script:
           lv_obj_add_flag(id(slideshow_img), LV_OBJ_FLAG_HIDDEN);
           lv_obj_add_flag(id(portrait_pair_container), LV_OBJ_FLAG_HIDDEN);
           lv_obj_invalidate(id(slideshow_page)->obj);
-          id(espframe_core).slideshow().state().portrait = PortraitState{};
+          id(espframe_core).slideshow().interrupt_portrait();
+          id(espframe_slideshow_dispatch).execute();
           id(espframe_core).slideshow().state().portrait_preload_slot = -1;
           id(espframe_core).slideshow().state().portrait_preload_left_ready = false;
           id(espframe_core).slideshow().state().portrait_preload_right_ready = false;
@@ -761,11 +771,14 @@ script:
               id(espframe_core).slideshow().state().noncritical_remote_updates_in_flight--;
             }
           }
-          if (!id(espframe_core).slideshow().state().active_slot_displayed) return;
           int s = id(espframe_core).slideshow().state().active_slot;
           auto &meta = get_slot(s, id(espframe_core).slideshow().state().slot0, id(espframe_core).slideshow().state().slot1, id(espframe_core).slideshow().state().slot2);
+          // A photo that's loaded but was still waiting for its pair needs this too.
+          if (!id(espframe_core).slideshow().state().active_slot_displayed && !meta.ready) return;
           if (meta.image_url.empty()) return;
           id(espframe_core).slideshow().state().active_slot_displayed = false;
+          // Don't let an interval that has already run out skip it while it reloads.
+          id(espframe_core).slideshow().state().last_advance_ms = millis();
           bool portrait_screen = id(screen_layout_portrait);
           int target_w = id(screen_layout_width);
           int target_h = id(screen_layout_height);
@@ -824,8 +837,11 @@ script:
       - lambda: |-
           const bool portrait_screen = id(screen_layout_portrait);
           if (portrait_screen || !id(portrait_pairing_enabled).state) {
-            lv_obj_add_flag(id(portrait_pair_container), LV_OBJ_FLAG_HIDDEN);
+            // Pairing went off while the pair was loading: show the photo alone.
             id(espframe_core).slideshow().state().portrait = PortraitState{};
+            id(espframe_core).slideshow().state().portrait.no_companion_active = true;
+            id(espframe_core).slideshow().state().active_slot_displayed = true;
+            id(immich_display_current).execute();
             return;
           }
           if (!id(espframe_core).slideshow().state().portrait.left_ready || !id(espframe_core).slideshow().state().portrait.right_ready) {
@@ -970,6 +986,8 @@ script:
           };
           set_line_height(id(photo_metadata_location_label));
           set_line_height(id(photo_metadata_location_label_shadow));
+          set_line_height(id(photo_metadata_date_label));
+          set_line_height(id(photo_metadata_date_label_shadow));
           lv_obj_set_width(id(photo_metadata_overlay), metadata_width);
           lv_obj_set_width(id(photo_metadata_shadow_row), metadata_width);
           lv_obj_set_width(id(photo_metadata_row), metadata_width);

@@ -37,12 +37,36 @@ script:
       exhausted: bool
     then:
       - lambda: |-
+          auto &state = id(espframe_core).slideshow().state();
+          // Better a photo that was shown recently than no pair at all.
+          CompanionMeta repeat = id(espframe_core).slideshow().take_companion_repeat();
+          if (!repeat.empty()) {
+            ESP_LOGI("immich", "COMPANION slot %d, repeat: %s | %s | %s", state.companion_target_slot,
+                     repeat.asset_id.c_str(), repeat.date.c_str(), repeat.location.c_str());
+            id(espframe_core).slideshow().on_companion_found(
+              repeat, state.portrait, state.portrait_companion_url,
+              state.companion_target_slot, state.active_slot, state.slot0, state.slot1, state.slot2,
+              state.portrait_preload_slot, state.portrait_preload_left_ready,
+              state.portrait_preload_right_ready, state.active_slot_displayed, state.current_display);
+            id(espframe_slideshow_dispatch).execute();
+            return;
+          }
           id(espframe_core).slideshow().handle_companion_not_found(
             id(espframe_core).slideshow().state().portrait, id(espframe_core).slideshow().state().portrait_companion_url, id(espframe_core).slideshow().state().companion_target_slot,
             id(espframe_core).slideshow().state().active_slot, id(espframe_core).slideshow().state().slot0, id(espframe_core).slideshow().state().slot1, id(espframe_core).slideshow().state().slot2,
             id(espframe_core).slideshow().state().active_slot_displayed, id(espframe_core).slideshow().state().current_display,
             exhausted);
           id(espframe_slideshow_dispatch).execute();
+
+  # The companion search can't run now (no Wi-Fi, pairing off). Shows the active
+  # photo alone, so it never waits for a pair that isn't coming.
+  - id: companion_search_unavailable
+    mode: single
+    then:
+      - lambda: |-
+          auto &state = id(espframe_core).slideshow().state();
+          id(espframe_core).slideshow().take_companion_repeat();
+          if (state.companion_target_slot == state.active_slot) id(handle_companion_not_found).execute(false);
 
   # ---------------------------------------------------------------------------
   # Fetch memories ("on this day") — step 1: collect assets from today +/- 2 days
@@ -675,6 +699,22 @@ script:
       - lambda: 'id(espframe_core).slideshow().state().companion_search_pending = false;'
       - if:
           condition:
+            lambda: 'return id(espframe_core).slideshow().companion_search_stale();'
+          then:
+            - logger.log:
+                level: DEBUG
+                tag: immich
+                format: "Companion search dropped (slot has another photo)"
+            - script.execute: delayed_prefetch_chain
+            - script.stop: immich_fetch_portrait_companion
+      - if:
+          condition:
+            lambda: 'return !id(portrait_pairing_enabled).state || id(screen_layout_portrait);'
+          then:
+            - script.execute: companion_search_unavailable
+            - script.stop: immich_fetch_portrait_companion
+      - if:
+          condition:
             lambda: 'return id(firmware_update_in_progress);'
           then:
             - logger.log:
@@ -691,11 +731,13 @@ script:
                 level: DEBUG
                 tag: immich
                 format: "Companion search paused (wifi disconnected)"
+            - script.execute: companion_search_unavailable
             - script.stop: immich_fetch_portrait_companion
       - if:
           condition:
             lambda: 'return id(immich_url).state.empty() || id(immich_api_key_text).state.empty();'
           then:
+            - script.execute: companion_search_unavailable
             - script.stop: immich_fetch_portrait_companion
       - if:
           condition:
@@ -713,16 +755,6 @@ script:
                 tag: immich
                 format: "Companion search deferred (image download active)"
             - script.execute: deferred_companion_search
-            - script.stop: immich_fetch_portrait_companion
-      - if:
-          condition:
-            lambda: 'return id(espframe_core).slideshow().companion_search_stale();'
-          then:
-            - logger.log:
-                level: DEBUG
-                tag: immich
-                format: "Companion search dropped (slot has another photo)"
-            - script.execute: delayed_prefetch_chain
             - script.stop: immich_fetch_portrait_companion
       - lambda: |-
           id(espframe_core).slideshow().state().portrait.companion_found = false;
@@ -759,7 +791,7 @@ script:
             lambda: 'return id(espframe_core).slideshow().state().companion_search_step < 0;'
           then:
             - lambda: |-
-                ESP_LOGI("immich", "NO COMPANION found for slot %d", id(espframe_core).slideshow().state().companion_target_slot);
+                ESP_LOGI("immich", "No fresh companion found for slot %d", id(espframe_core).slideshow().state().companion_target_slot);
             - script.execute:
                 id: handle_companion_not_found
                 exhausted: true
@@ -798,12 +830,13 @@ script:
                   auto &state = id(espframe_core).slideshow().state();
                   ESP_LOGI("immich", "Companion search response: %u bytes", (unsigned) body.size());
                   CompanionMeta companion;
+                  bool repeat = false;
                   if (!find_immich_portrait_companion(
                         body, id(immich_url).state, state.portrait_primary_asset_id,
-                        id(espframe_core).slideshow().companion_avoid_ids(), companion)) {
-                    // Nothing in this handful: widen the search. The next run ends
-                    // it when there are no steps left.
-                    id(espframe_core).slideshow().widen_companion_search();
+                        id(espframe_core).slideshow().companion_avoid_ids(), companion, repeat) || repeat) {
+                    // Nothing fresh in this handful: widen the search. The next run
+                    // ends it when there are no steps left.
+                    id(espframe_core).slideshow().widen_companion_search(companion);
                     id(deferred_companion_search).execute();
                     return;
                   }

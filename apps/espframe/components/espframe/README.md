@@ -64,6 +64,10 @@ Extends `PhotoMeta` for a preload slot (one of three buffers).
 | `pending_asset_id` | `std::string` | Asset ID currently being loaded. |
 | `ready` | `bool` | Whether the slot has a loaded image ready to show. |
 
+### `CompanionMeta` (immich_helpers.h)
+
+The second photo of a portrait pair: `asset_id`, `image_url`, `date`, `location`, `year`, `month` and `day`. `empty()` means the photo has no companion. It is stored in `PhotoMeta::companion`, so it follows the photo through the slots, the display and going back.
+
 ### `DisplayMeta` (espframe_helpers.h)
 
 Extends `PhotoMeta` for the currently displayed photo.
@@ -80,7 +84,7 @@ The YAML layer is now mostly an action bridge. It still performs ESPHome-only ac
 
 ### `ImmichAssetMeta` (immich_helpers.h)
 
-Filled by `parse_immich_asset` from Immich JSON. Same logical fields as `PhotoMeta` plus `datetime` and `is_portrait` (see `immich_helpers.h`).
+Filled by `parse_immich_asset` from Immich JSON. `PhotoMeta`'s photo fields plus `orientation_known` (see `immich_helpers.h`).
 
 ### `ImmichRequestState` (immich_helpers.h)
 
@@ -246,7 +250,7 @@ std::string body_memories = build_immich_search_body(1, true, "All", "", "", "",
 
 #### `resolve_immich_date_filter(...)`
 
-Converts the configured fixed or relative date filter into normalized `YYYY-MM-DD` bounds. `build_immich_date_filter_extra(range)` turns those bounds into Immich `takenAfter` / `takenBefore` JSON fields, while `next_immich_companion_step(step, day, range, memories, extra)` picks the dates for each step of a portrait companion search: same day, nearby days, then any date, all clipped to the filter.
+Converts the configured fixed or relative date filter into normalized `YYYY-MM-DD` bounds. `build_immich_date_filter_extra(range)` turns those bounds into Immich `takenAfter` / `takenBefore` JSON fields, while `next_immich_companion_step(step, day, range, memories, extra)` picks the dates for each step of a portrait companion search: same day, nearby days, then any date, all clipped to the filter. A Memories photo ignores the filter and only gets the same day and two days either side, within its own year.
 
 **Use when:** Building Immich search request bodies that must honor the same date-filter rules.
 
