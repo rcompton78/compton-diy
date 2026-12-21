@@ -109,7 +109,7 @@ jobs:
           scripts/release-run.sh "$RUNNER_TEMP/release-versions.json" build-fs
 
       # build123d + OCP for the hardware projects' print files (espframe 7" and 10" stands, media-room
-      # remote enclosure, basement lights wall mount). Each setup.sh resolves its .venv symlink itself and only
+      # remote enclosure, basement lights wall mount, dollhouse lamp). Each setup.sh resolves its .venv symlink itself and only
       # rebuilds when its requirements.txt changes.
       - name: Install CAD envs
         timeout-minutes: 30
@@ -118,6 +118,7 @@ jobs:
           pnpm nx run espframe-stand-10:cad-setup
           pnpm nx run media-room-remote-enclosure:cad-setup
           pnpm nx run basement-lights-wall-mount:cad-setup
+          pnpm nx run dollhouse-lamp:cad-setup
 
       - name: Generate releases
         env:
