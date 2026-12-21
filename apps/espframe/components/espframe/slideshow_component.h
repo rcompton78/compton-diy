@@ -343,12 +343,10 @@ class EspFrameSlideshow {
       // Loaded but not shown: its pair is still coming, or was interrupted (by a
       // rotation, say). Either way, show the photo now.
       if (meta.ready) {
-        portrait.workflow_busy = false;
-        portrait.left_ready = false;
-        portrait.right_ready = false;
-        portrait.right_requested = false;
-        portrait.companion_found = false;
+        this->reset_portrait_(portrait);
         active_slot_displayed = true;
+        // It gets its full time on screen, however late it came up.
+        last_advance_ms = now_ms;
         copy_slot_to_display(meta, current_display);
         this->emit_command(SLIDESHOW_COMMAND_DISPLAY_CURRENT, slot);
         return;
@@ -547,6 +545,8 @@ class EspFrameSlideshow {
   void on_source_changed() {
     this->reset_portrait_(this->state_.portrait);
     this->restart_companion_search_();
+    // A photo still downloading into a slot is shown even so.
+    for (int i = 0; i < 3; i++) this->state_.slot(i).source_id.clear();
     this->state_.current_display.source_id.clear();
     this->state_.previous_display.source_id.clear();
   }

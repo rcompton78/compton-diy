@@ -1189,7 +1189,11 @@ static void test_leaving_a_loading_pair_aborts_it() {
   // First tap: the photo alone, its pair started over. Second tap: the next one.
   f.advance();
   assert(f.s.active_slot == 0 && f.s.active_slot_displayed);
-  assert(f.drain(SLIDESHOW_COMMAND_DISPLAY_CURRENT));
+  assert(f.s.last_advance_ms == 5000);
+  SlideshowCommand cmd;
+  // Aborted here too: if the preloaded pair is shown instead, nothing else would.
+  assert(f.slideshow.pop_command(cmd) && cmd.kind == SLIDESHOW_COMMAND_ABORT_PAIR_DOWNLOADS);
+  assert(f.slideshow.pop_command(cmd) && cmd.kind == SLIDESHOW_COMMAND_DISPLAY_CURRENT);
   f.start_pair();
   f.drain(SLIDESHOW_COMMAND_NONE);
   f.advance();
@@ -1262,6 +1266,7 @@ static void test_source_change_drops_old_pair() {
   FlowState f;
   f.s.slot0.companion = make_companion("a2");
   f.s.previous_display.source_id = "old-album";
+  f.s.slot1.source_id = "old-album";
   f.start_pair();
   f.drain(SLIDESHOW_COMMAND_NONE);
   f.slideshow.widen_companion_search(make_companion("repeat"));
@@ -1271,6 +1276,7 @@ static void test_source_change_drops_old_pair() {
   assert(f.slideshow.take_companion_repeat().empty());
   // Never sent as, say, a person ID.
   assert(f.s.previous_display.source_id.empty());
+  assert(f.s.slot1.source_id.empty());
 }
 
 static void test_preloaded_pair_reaches_display() {

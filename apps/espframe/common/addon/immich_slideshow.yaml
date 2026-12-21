@@ -874,6 +874,9 @@ script:
           id(espframe_core).slideshow().state().portrait.is_pair = true;
           id(espframe_core).slideshow().state().active_slot_displayed = true;
           id(espframe_core).slideshow().state().portrait.workflow_busy = false;
+          // Count the interval from here, or a pair that took long to load would be
+          // replaced moments after it came up.
+          id(espframe_core).slideshow().state().last_advance_ms = millis();
           lv_img_set_zoom(id(slideshow_img), ZOOM_IDENTITY);
           lv_obj_add_flag(id(slideshow_img), LV_OBJ_FLAG_HIDDEN);
           lv_obj_clear_flag(id(portrait_pair_container), LV_OBJ_FLAG_HIDDEN);
