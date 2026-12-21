@@ -236,6 +236,7 @@ lvgl:
                               hidden: true
                               width: 744
                               text: ""
+                              long_mode: DOT
                               text_align: right
                               text_color: 0x000000
                               text_opa: 20%
@@ -272,9 +273,94 @@ lvgl:
                               hidden: true
                               width: 744
                               text: ""
+                              long_mode: DOT
                               text_align: right
                               text_color: 0xFFFFFF
                               text_font: noto_400_17_font
+        # The left photo's own date and place, when a portrait pair's two photos
+        # differ (update_photo_metadata_display). The right photo uses info_overlay.
+        - obj:
+            id: pair_left_metadata
+            align: BOTTOM_LEFT
+            x: 28
+            y: -30
+            hidden: true
+            width: SIZE_CONTENT
+            height: SIZE_CONTENT
+            bg_opa: 0%
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  x: 1
+                  y: 1
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: 0%
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+                  layout:
+                    type: flex
+                    flex_flow: COLUMN
+                    pad_row: 2
+                  widgets:
+                    - label:
+                        id: pair_left_location_label_shadow
+                        hidden: true
+                        width: 744
+                        text: ""
+                        long_mode: DOT
+                        text_align: left
+                        text_color: 0x000000
+                        text_opa: 20%
+                        text_font: noto_location_400_22_font
+                    - label:
+                        id: pair_left_date_label_shadow
+                        hidden: true
+                        width: 744
+                        text: ""
+                        long_mode: DOT
+                        text_align: left
+                        text_color: 0x000000
+                        text_opa: 20%
+                        text_font: noto_400_17_font
+              - obj:
+                  x: 0
+                  y: 0
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: 0%
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+                  layout:
+                    type: flex
+                    flex_flow: COLUMN
+                    pad_row: 2
+                  widgets:
+                    - label:
+                        id: pair_left_location_label
+                        hidden: true
+                        width: 744
+                        text: ""
+                        long_mode: DOT
+                        text_align: left
+                        text_color: 0xFFFFFF
+                        text_font: noto_location_400_22_font
+                    - label:
+                        id: pair_left_date_label
+                        hidden: true
+                        width: 744
+                        text: ""
+                        long_mode: DOT
+                        text_align: left
+                        text_color: 0xFFFFFF
+                        text_font: noto_400_17_font
         - obj:
             id: ip_address_overlay
             align: TOP_MID

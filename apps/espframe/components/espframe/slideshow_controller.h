@@ -89,6 +89,12 @@ class FetchQueue {
   size_t count_ = 0;
 };
 
+// Whether a photo should be shown as a pair. A portrait photo whose companion
+// search already came up empty is shown alone without searching again.
+inline bool slot_wants_pair(const SlotMeta &meta, bool portrait_pairing_enabled) {
+  return meta.is_portrait && portrait_pairing_enabled && !meta.no_companion;
+}
+
 class SlideshowController {
  public:
   static SlideshowAction handle_slot_download_finished(int slot, SlotMeta &meta,
@@ -108,7 +114,7 @@ class SlideshowController {
       return SLIDESHOW_ACTION_NONE;
 
     bool is_active = active_slot == slot;
-    bool pair = meta.is_portrait && portrait_pairing_enabled;
+    bool pair = slot_wants_pair(meta, portrait_pairing_enabled);
     if (is_active) {
       copy_slot_to_display(meta, current_display);
       if (!pair) active_slot_displayed = true;
@@ -124,9 +130,13 @@ class SlideshowController {
       return SLIDESHOW_ACTION_NONE;
     }
     if (!is_active && pair) {
-      if (companion_target_slot == slot || portrait_preload_slot == slot) {
+      if ((companion_target_slot == slot && portrait_primary_asset_id == meta.asset_id) ||
+          portrait_preload_slot == slot) {
         return SLIDESHOW_ACTION_NONE;
       }
+      // The active photo's own search or pair download is running. Don't take
+      // over its search state; this slot searches when it becomes active.
+      if (portrait.workflow_busy) return SLIDESHOW_ACTION_PREFETCH;
       companion_target_slot = slot;
       portrait_search_datetime = meta.datetime;
       portrait_primary_asset_id = meta.asset_id;
