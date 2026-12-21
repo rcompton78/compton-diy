@@ -362,6 +362,8 @@ script:
           }
           id(espframe_core).slideshow().state().active_slot_displayed = false;
           id(espframe_core).slideshow().state().target_slot = id(espframe_core).slideshow().state().active_slot;
+          id(espframe_core).slideshow().on_source_changed();
+          id(espframe_slideshow_dispatch).execute();
       - script.execute: immich_fetch_into_slot
 
   - id: auto_apply_photo_source

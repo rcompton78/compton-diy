@@ -119,6 +119,7 @@ select:
         # off to the main loop task before the heavier display update below.
         - delay: 10ms
         - script.execute: update_clock_display
+        - script.execute: update_photo_metadata_display
 
   - platform: template
     name: "Clock: Size"
@@ -137,6 +138,7 @@ select:
       then:
         - delay: 10ms
         - script.execute: update_clock_display
+        - script.execute: update_photo_metadata_display
 
   - platform: template
     name: "Clock: Position"
@@ -158,6 +160,7 @@ select:
       then:
         - delay: 10ms
         - script.execute: update_clock_display
+        - script.execute: update_photo_metadata_display
 
   # Options list must match components/espframe/timezones.py (single source of truth).
   # Run: python -c "from components.espframe.timezones import generate_yaml_options; print('\n'.join(f'      - \"{o}\"' for o in generate_yaml_options()))"

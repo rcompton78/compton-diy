@@ -484,7 +484,7 @@ def check_photo_display_metadata(product: dict, errors: list[str]) -> None:
     for needle in (
         "resolve_immich_date_filter",
         "build_immich_date_filter_extra",
-        "build_immich_companion_date_filter_extra",
+        "next_immich_companion_step",
         "relative_skipped_for_invalid_time",
     ):
         require_contains(helper_header, needle, "components/espframe/immich_helpers.h", errors)
@@ -522,7 +522,7 @@ def check_photo_display_metadata(product: dict, errors: list[str]) -> None:
         if filter_yaml.count(f"max_length: {date_length}") < 2:
             errors.append("common/addon/immich_filter.yaml must use date setting format length for date_from and date_to")
 
-    for needle in ("Portrait Pairing", "portrait photos taken on the same day", "side-by-side"):
+    for needle in ("Portrait Pairing", "portrait photos in pairs", "photos taken on the same day", "side-by-side"):
         require_contains(index_docs, needle, "docs/index.md", errors)
     for needle in ("Portrait Pairing", "side-by-side", "landscape screens"):
         require_contains(photo_docs, needle, "docs/photo-sources.md", errors)
@@ -534,8 +534,8 @@ def check_photo_display_metadata(product: dict, errors: list[str]) -> None:
         "companion portrait",
         "same day",
         "immich_fetch_portrait_companion",
-        "build_immich_companion_date_filter_extra",
-        "find_immich_portrait_companion_url",
+        "next_immich_companion_step",
+        "find_immich_portrait_companion",
     ):
         require_contains(api_yaml + slideshow_yaml, needle, "portrait pairing firmware", errors)
     for needle in ("Portrait Pairing", "isPortraitScreenRotation", "portrait_pairing"):
@@ -543,6 +543,7 @@ def check_photo_display_metadata(product: dict, errors: list[str]) -> None:
     for needle in (
         "test_slideshow_component_portrait_flow",
         "test_slideshow_component_companion_result_flow",
+        "test_companion_search_steps",
         "on_companion_found",
     ):
         require_contains(helper_tests, needle, "tests/espframe_helper_tests.cpp", errors)

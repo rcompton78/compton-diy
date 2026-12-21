@@ -19,7 +19,7 @@ On the slideshow screen you can wake the display, turn it off with a timed hold,
 
 Both taps of a double tap must land on the same half; a tap on each half counts as two single taps. "Left" and "right" follow the **Screen: Rotation** setting, so they are always the viewer's left and right.
 
-Going back is one photo deep: double-tapping the left half again returns to the photo you were on. A portrait pair comes back as a single photo. Right after boot there is no previous photo yet, and the gesture does nothing.
+Going back is one photo deep: double-tapping the left half again returns to the photo you were on. A portrait pair comes back as the same pair. Right after boot there is no previous photo yet, and the gesture does nothing.
 
 A tap that wakes the screen only wakes it; it never changes the photo. A hold shorter than 3 seconds does nothing.
 
