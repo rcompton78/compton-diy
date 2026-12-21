@@ -30,6 +30,11 @@ esp32:
       # HTTPS request failed; pre-v3 cleared it by ~50KB. esp-aes's own DMA
       # buffers still come from internal RAM.
       CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: "y"
+      # The Wi-Fi coprocessor driver's packet buffers go in PSRAM (COM-880). It
+      # allocates them before the scheduler starts, when a pre-v3 chip has only
+      # ~95KB of internal RAM to give. execute_from_psram below adds ~9KB of
+      # code there, so without this the pre-v3 build boot-loops.
+      CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM: "y"
     advanced:
       enable_idf_experimental_features: true
       # Copies the firmware to PSRAM at boot and runs it from there, so a flash

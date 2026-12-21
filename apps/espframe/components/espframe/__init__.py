@@ -1,6 +1,7 @@
 """ESPHome helper component for ESPFrame shared C++ utilities."""
 
 import esphome.codegen as cg
+from esphome.components.esp32 import VARIANT_ESP32P4, get_esp32_variant
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 
@@ -23,3 +24,6 @@ async def to_code(config):
     # Make the helper functions and structs available to YAML lambdas generated
     # for the device package.
     cg.add_global(cg.RawStatement('#include "esphome/components/espframe/espframe_component.h"'))
+    if get_esp32_variant() == VARIANT_ESP32P4:
+        # system_restart.cpp turns every software restart into a system reset.
+        cg.add_build_flag("-Wl,--wrap=esp_restart_noos")
