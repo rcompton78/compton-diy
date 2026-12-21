@@ -6,6 +6,7 @@
 # =============================================================================
 
 lvgl:
+  id: lvgl_comp
   # Full-frame buffer: at 240x320 RGB565 that's only 150KB, negligible
   # against this board's 8MB PSRAM pool, so there's no reason to chunk it
   # like the P4 does (6% -- necessary there since its screen is much bigger

@@ -32,6 +32,11 @@ esp32:
       CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: "y"
     advanced:
       enable_idf_experimental_features: true
+      # Copies the firmware to PSRAM at boot and runs it from there, so a flash
+      # write no longer turns off the caches and interrupts (COM-880). The DSI
+      # driver restarts the panel's refresh from an interrupt after every frame,
+      # so without this the screen flashes through a whole firmware update.
+      execute_from_psram: true
 
 esphome:
   name: ${name}

@@ -6,6 +6,7 @@
 # =============================================================================
 
 lvgl:
+  id: lvgl_comp
   # Like the P4's mipi_dsi driver (and unlike freenove-s3's plain SPI
   # ili9xxx), this display's mipi_rgb driver keeps its own full-frame buffer
   # in PSRAM for continuous RGB-bus scanout -- LVGL only needs a smaller
