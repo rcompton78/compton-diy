@@ -796,7 +796,7 @@ script:
                     return;
                   }
                   auto &state = id(espframe_core).slideshow().state();
-                  ESP_LOGD("immich", "Companion search response: %u bytes", (unsigned) body.size());
+                  ESP_LOGI("immich", "Companion search response: %u bytes", (unsigned) body.size());
                   CompanionMeta companion;
                   if (!find_immich_portrait_companion(
                         body, id(immich_url).state, state.portrait_primary_asset_id,

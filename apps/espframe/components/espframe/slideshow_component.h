@@ -477,7 +477,11 @@ class EspFrameSlideshow {
       // While a preloaded pair is on screen (or may still be, until the active
       // photo replaces it) the preload images are the visible ones, so loading
       // into them would overwrite the screen. The pair loads when it comes up.
-      if (portrait.using_preload || !active_slot_displayed) return true;
+      // Only the next photo's pair is loaded early; loading the one after it
+      // would throw away the pair needed first. request_prefetch picks it up.
+      if (portrait.using_preload || !active_slot_displayed ||
+          companion_target_slot != (active_slot + 1) % 3)
+        return true;
       portrait_preload_slot = companion_target_slot;
       portrait_preload_left_ready = false;
       portrait_preload_right_ready = false;
@@ -595,12 +599,15 @@ class EspFrameSlideshow {
     return true;
   }
 
+  // Starts the next background load, if nothing else is running: the next photo's
+  // pair when its companion is already known, otherwise the next empty slot.
   bool request_prefetch(bool backlight_paused, bool retry_cooldown_active, uint32_t now_ms,
                         uint32_t &last_prefetch_start_ms, int active_slot, int &target_slot,
                         const SlotMeta &slot0, const SlotMeta &slot1, const SlotMeta &slot2,
                         const SlotFlags &flags, FetchQueue &queue, const PortraitState &portrait,
-                        bool active_slot_displayed, int noncritical_count, int portrait_preload_slot,
-                        bool portrait_preload_left_ready, bool portrait_preload_right_ready) {
+                        bool active_slot_displayed, int noncritical_count, int &portrait_preload_slot,
+                        bool &portrait_preload_left_ready, bool &portrait_preload_right_ready,
+                        bool portrait_pairing_enabled) {
     if (backlight_paused || retry_cooldown_active) return false;
     if (!active_slot_displayed) return false;
     if (this->state_.companion_search_pending) return false;
@@ -615,6 +622,20 @@ class EspFrameSlideshow {
         portrait.workflow_busy || noncritical_count > 0)
       return false;
     if ((now_ms - last_prefetch_start_ms) < 600) return false;
+
+    // The next photo's companion may have been found while its pair couldn't be
+    // loaded (see on_companion_found), so load it before fetching more photos.
+    int next = (active_slot + 1) % 3;
+    const SlotMeta &next_meta = this->slot_const_(next, slot0, slot1, slot2);
+    if (next_meta.ready && !next_meta.companion.empty() && portrait_preload_slot != next &&
+        !portrait.using_preload && slot_wants_pair(next_meta, portrait_pairing_enabled)) {
+      portrait_preload_slot = next;
+      portrait_preload_left_ready = false;
+      portrait_preload_right_ready = false;
+      last_prefetch_start_ms = now_ms;
+      this->emit_command(SLIDESHOW_COMMAND_START_PRELOAD_LEFT, next);
+      return true;
+    }
 
     if (!SlideshowController::enqueue_prefetch_slots(
             queue, active_slot, slot0, slot1, slot2, flags, now_ms)) {

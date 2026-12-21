@@ -606,10 +606,13 @@ static void test_slideshow_component_prefetch_and_deferred_updates() {
   PortraitState portrait;
   uint32_t last_prefetch = 0;
   int target_slot = 0;
+  int preload_slot = -1;
+  bool preload_left = false;
+  bool preload_right = false;
 
   bool queued = slideshow.request_prefetch(
       false, false, 1000, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, true, 0, -1, false, false);
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true);
   assert(queued);
   assert(target_slot == 1);
   assert(last_prefetch == 1000);
@@ -620,20 +623,20 @@ static void test_slideshow_component_prefetch_and_deferred_updates() {
 
   queued = slideshow.request_prefetch(
       false, false, 1200, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, true, 0, -1, false, false);
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true);
   assert(!queued);
   assert(!slideshow.has_command());
 
   queued = slideshow.request_prefetch(
       false, false, 2000, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, false, 0, -1, false, false);
+      flags, queue, portrait, false, 0, preload_slot, preload_left, preload_right, true);
   assert(!queued);
   assert(!slideshow.has_command());
 
   flags.fetch_in_flight[2] = true;
   queued = slideshow.request_prefetch(
       false, false, 2600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, true, 0, -1, false, false);
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true);
   assert(!queued);
   assert(!slideshow.has_command());
   flags.fetch_in_flight[2] = false;
@@ -644,19 +647,55 @@ static void test_slideshow_component_prefetch_and_deferred_updates() {
   portrait.right_requested = true;
   assert(!slideshow.request_prefetch(
       false, false, 3600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, true, 0, -1, false, false));
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true));
   portrait.right_requested = false;
   slideshow.widen_companion_search();
   assert(!slideshow.request_prefetch(
       false, false, 3600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, true, 0, -1, false, false));
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true));
   slideshow.state().companion_search_pending = false;
   portrait.no_companion_active = true;
   assert(slideshow.request_prefetch(
       false, false, 3600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
-      flags, queue, portrait, true, 0, -1, false, false));
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true));
   assert(slideshow.pop_command(cmd));
   assert(cmd.kind == SLIDESHOW_COMMAND_FETCH_INTO_SLOT);
+
+  // The next photo's companion is known but its pair isn't loaded: load it
+  // before fetching another photo, but not over a pair that's on screen.
+  SlotMeta next_pair = make_slot("next-pair", true);
+  next_pair.ready = true;
+  next_pair.companion = make_companion("next-companion");
+  portrait.using_preload = true;
+  assert(slideshow.request_prefetch(
+      false, false, 4600, last_prefetch, 0, target_slot, slot0, next_pair, slot2,
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true));
+  assert(slideshow.pop_command(cmd));
+  assert(cmd.kind == SLIDESHOW_COMMAND_FETCH_INTO_SLOT);
+  assert(preload_slot == -1);
+  portrait.using_preload = false;
+  assert(slideshow.request_prefetch(
+      false, false, 5600, last_prefetch, 0, target_slot, slot0, next_pair, slot2,
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, false));
+  assert(slideshow.pop_command(cmd));
+  assert(cmd.kind == SLIDESHOW_COMMAND_FETCH_INTO_SLOT);
+  preload_left = preload_right = true;
+  assert(slideshow.request_prefetch(
+      false, false, 6600, last_prefetch, 0, target_slot, slot0, next_pair, slot2,
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true));
+  assert(slideshow.pop_command(cmd));
+  assert(cmd.kind == SLIDESHOW_COMMAND_START_PRELOAD_LEFT);
+  assert(cmd.slot == 1);
+  assert(preload_slot == 1);
+  assert(!preload_left && !preload_right);
+  // Once that pair is loaded, prefetching goes on to the photo after it.
+  preload_left = preload_right = true;
+  assert(slideshow.request_prefetch(
+      false, false, 7600, last_prefetch, 0, target_slot, slot0, next_pair, slot2,
+      flags, queue, portrait, true, 0, preload_slot, preload_left, preload_right, true));
+  assert(slideshow.pop_command(cmd));
+  assert(cmd.kind == SLIDESHOW_COMMAND_FETCH_INTO_SLOT);
+  assert(cmd.slot == 2);
 
   int noncritical_count = 0;
   bool update = slideshow.request_deferred_slot_update(1, 0, flags, false, noncritical_count);
@@ -966,19 +1005,27 @@ static void test_slideshow_component_companion_result_flow() {
   assert(cmd.kind == SLIDESHOW_COMMAND_START_PRELOAD_LEFT);
   assert(cmd.slot == 1);
 
-  // The preload images are on screen, so the next pair must not load into them.
-  portrait.using_preload = true;
-  preload_slot = -1;
+  // A companion for the photo after next must not replace the next photo's pair.
   assert(slideshow.on_companion_found(
       make_companion("later"), portrait, companion_url, 2, 0, slot0, slot1, slot2,
       preload_slot, preload_left_ready, preload_right_ready, true, current));
   assert(slot2.companion.asset_id == "later");
+  assert(preload_slot == 1);
+  assert(!slideshow.has_command());
+
+  // The preload images are on screen, so the next pair must not load into them.
+  portrait.using_preload = true;
+  preload_slot = -1;
+  assert(slideshow.on_companion_found(
+      make_companion("later"), portrait, companion_url, 1, 0, slot0, slot1, slot2,
+      preload_slot, preload_left_ready, preload_right_ready, true, current));
+  assert(slot1.companion.asset_id == "later");
   assert(preload_slot == -1);
   assert(!slideshow.has_command());
   portrait.using_preload = false;
   // Nor while the next photo is still loading over them.
   assert(slideshow.on_companion_found(
-      make_companion("later"), portrait, companion_url, 2, 0, slot0, slot1, slot2,
+      make_companion("later"), portrait, companion_url, 1, 0, slot0, slot1, slot2,
       preload_slot, preload_left_ready, preload_right_ready, false, current));
   assert(!slideshow.has_command());
 

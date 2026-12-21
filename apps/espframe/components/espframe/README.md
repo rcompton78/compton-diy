@@ -134,7 +134,7 @@ Returns a `SlideshowAction` after one remote image slot finishes downloading. `E
 
 #### `SlideshowController::enqueue_prefetch_slots(...)`
 
-Adds the next eligible ring-buffer slots to `FetchQueue`, with the immediate next slot ranked above the next-next slot. `EspFrameSlideshow::request_prefetch(...)` applies the runtime gates before queuing the fetch command.
+Adds the next eligible ring-buffer slots to `FetchQueue`, with the immediate next slot ranked above the next-next slot. `EspFrameSlideshow::request_prefetch(...)` applies the runtime gates before queuing the fetch command. If the next photo's companion is known but its pair isn't loaded yet, it queues that preload first. Only the next photo's pair is ever preloaded.
 
 #### `EspFrameSlideshow`
 
