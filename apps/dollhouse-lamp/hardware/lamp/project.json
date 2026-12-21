@@ -17,7 +17,8 @@
       "cache": true,
       "inputs": [
         "{projectRoot}/lamp/**/*.py",
-        "{projectRoot}/requirements.txt"
+        "{projectRoot}/requirements.txt",
+        "{projectRoot}/README.md"
       ],
       "outputs": ["{projectRoot}/out", "{projectRoot}/docs"],
       "options": {

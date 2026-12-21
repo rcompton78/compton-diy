@@ -11,6 +11,7 @@ from .geom import bend_arc, box, cyl, ground, revolved, slab, smooth
 R_IN = p.BEND_R - p.CHANNEL_D / 2      # wall on the inside of each bend
 R_OUT = p.BEND_R + p.CHANNEL_D / 2
 HALF = p.CHANNEL_D / 2
+CLIP_BUMP_DEG = 16                     # how much of each clip arm its bump takes up
 SLOT_ROOF_Z = p.BEND_LOW_Z - R_IN      # top of the wire slot where it leaves the base
 
 
@@ -59,7 +60,7 @@ def build_base():
 
 
 def build_clip():
-    """Snaps into the washer's pocket and closes the wire slot from the pole right out to the back edge."""
+    """Snaps into the washer's pocket and closes the wire slot from the pole to just short of the back edge."""
     z0, z1, b = p.CLIP_Z0, p.CLIP_Z0 + p.CLIP_T, p.CLIP_BUMP
     r = p.WASHER_OD / 2 + p.WASHER_CLEAR - p.CLIP_CLEAR
     boss = p.WASHER_ID / 2 - p.BOSS_CLEAR
@@ -70,7 +71,7 @@ def build_clip():
     gap = cyl(r - p.CLIP_ARM_T, -1, 9) - cyl(r - p.CLIP_ARM_T - 0.8, -2, 10)
     for a in p.CLIP_ANGLES:
         ring -= gap & _wedge(a, p.CLIP_ARM_DEG)
-        ring += bumps & _wedge(a, 16)
+        ring += bumps & _wedge(a, CLIP_BUMP_DEG)
     half = HALF - p.CLIP_TONGUE_CLEAR
     return ring + box(-half, half, -half, p.CLIP_TONGUE_END, z0, z1)
 

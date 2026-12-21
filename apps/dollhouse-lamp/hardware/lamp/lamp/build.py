@@ -51,6 +51,10 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     docs.mkdir(parents=True, exist_ok=True)
 
+    # Leftovers from an earlier build mustn't be packed with, or vouch for, this one.
+    for old in [out / "checks.txt", *out.glob(f"{PREFIX}-*")]:
+        old.unlink(missing_ok=True)
+
     print("building…", flush=True)
     parts = build_all()
     lamp, coupons = print_poses(parts), build_coupons(parts)

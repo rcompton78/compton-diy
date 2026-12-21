@@ -4,12 +4,13 @@ pack, if any fails."""
 import math
 from itertools import combinations
 
-from build123d import CenterOf, Compound, Pos
+import numpy as np
+from build123d import CenterOf, Compound, Pos, Rotation
 
 from . import params as p
 from . import reference as ref
 from .geom import box
-from .parts import R_IN, SLOT_ROOF_Z, build_clip
+from .parts import CLIP_BUMP_DEG, R_IN, SLOT_ROOF_Z, build_clip
 
 EPS = 1e-3
 
@@ -22,6 +23,12 @@ def volume(shape):
 def overlap(a, b):
     """Volume two shapes share, in mm³."""
     return volume(a & b)
+
+
+def across(solid, z, side=1, start=0):
+    """Thickness in mm of whatever lies along the x axis on one side, from `start` out, at height z."""
+    lo, hi = sorted((side * start, side * 40))
+    return volume(solid & box(lo, hi, -0.05, 0.05, z - 0.05, z + 0.05)) / 0.01
 
 
 def foot_area(solid):
@@ -81,11 +88,13 @@ def run(parts, printed):
     drop = box(-b, b, -b, b, -5, p.BEND_LOW_Z)
     under = box(-1.4, 1.4, p.POLE_D / 2, p.BASE_D / 2 + 1, -5, SLOT_ROOF_Z - 0.6)
     blocked = sum(overlap(s, c) for s in (parts["base"], parts["pole"]) for c in (drop, under))
-    held = overlap(washer, under)
-    add("Wires fit from below", blocked < EPS and held > 1,
+    held = overlap(washer, box(-1.4, 1.4, 8, 11.5, ref.WASHER_Z, ref.WASHER_Z + p.WASHER_T)) / (2.8 * 3.5 * p.WASHER_T)
+    add("Wires fit from below", blocked < EPS and held > 0.99,
         f"a {2 * b:.1f} mm square bundle drops straight through the base, and the slot is open underneath all the "
-        f"way to the back edge (blocked {blocked:.3f} mm³); once in, the washer closes the slot")
+        f"way to the back edge (blocked {blocked:.3f} mm³); the washer then covers the slot "
+        f"out to {p.WASHER_OD / 2:.0f} mm, leaving the last {(p.BASE_D - p.WASHER_OD) / 2:.0f} mm at the rim open")
 
+    edge_gap = p.BASE_D / 2 - p.CLIP_TONGUE_END
     # The printed clip, used instead of the washer.
     clip = build_clip()
     seated = sum(overlap(clip, s) for s in (*parts.values(), *wires.values()))
@@ -93,10 +102,18 @@ def run(parts, printed):
     wall = p.WASHER_OD / 2 + p.WASHER_CLEAR
     squeeze = wall - p.CLIP_CLEAR + p.CLIP_BUMP - wall
     arm = math.radians(p.CLIP_ARM_DEG) * (wall - p.CLIP_CLEAR - p.CLIP_ARM_T / 2)
-    strain = 12 * p.CLIP_ARM_T * squeeze / arm ** 2 * 100     # beam held at both ends, pushed in the middle
-    add("Wire clip snaps in under the wires", seated < EPS and snap > 0.05 and overlap(clip, under) > 1 and strain <= 2,
+    bump = math.radians(CLIP_BUMP_DEG) * wall
+    # A beam held at both ends and pushed in the middle; the bump stiffens the middle, so the truth lies between.
+    low, high = (12 * p.CLIP_ARM_T * squeeze / free ** 2 * 100 for free in (arm, arm - bump))
+    gap_r = wall - p.CLIP_CLEAR - p.CLIP_ARM_T - 0.4
+    stuck = sum(overlap(clip, Rotation(0, 0, a) * box(gap_r - 0.2, gap_r + 0.2, -2, 2, 0, 3)) for a in p.CLIP_ANGLES)
+    tongue = box(-1, 1, 3, 14, p.CLIP_Z0, p.CLIP_Z0 + p.CLIP_T)
+    covered = overlap(clip, tongue) / volume(tongue)
+    add("Wire clip snaps in under the wires", seated < EPS and snap > 0.05 and covered > 0.99 and stuck < EPS
+        and high <= p.MAX_CLIP_STRAIN,
         f"seated, it touches nothing (overlap {seated:.3f} mm³); its bumps squeeze {squeeze:.1f} mm per side on the way "
-        f"in, bending the arms {strain:.1f}% (need ≤ 2)")
+        f"in, stretching the arms an estimated {low:.1f}-{high:.1f}% (need ≤ {p.MAX_CLIP_STRAIN}); its tongue fills the slot "
+        f"to within {edge_gap:.1f} mm of the back edge")
 
     # The post goes on over the wires, with nothing to thread.
     v = sum(overlap(Pos(0, 0, dz) * parts["led-post"], t) for dz in range(0, 21, 2) for t in wires.values())
@@ -122,21 +139,26 @@ def run(parts, printed):
         f"{exit_bottom - p.STRIP_Z0 - p.STRIP_W:.1f} mm above it")
 
     # Walls, measured on the solids.
-    base = parts["base"]
+    base, post, finial = parts["base"], parts["led-post"], parts["finial"]
     edge = p.BASE_D / 2
     column = box(-0.05, 0.05, edge - 0.03, edge - 0.01, SLOT_ROOF_Z - 0.5, 20)   # its thinnest, at the very edge
     rim_roof = volume(base & column) / (0.1 * 0.02)
-    pocket_top = p.WASHER_T + p.WASHER_DEPTH_CLEAR
-    ceiling = p.BASE_RIM_H - pocket_top
-    pocket_wall = p.BASE_D / 2 - p.WASHER_OD / 2 - p.WASHER_CLEAR - p.CLIP_GROOVE
-    pole_wall = (p.POLE_D - p.CHANNEL_D) / 2
-    collar = p.COLLAR_R - p.POLE_D / 2 - p.POLE_FIT
-    roof = p.POST_Z1 - (p.BEND_TOP_Z + p.BEND_R + p.CHANNEL_D / 2)
+    pocket_r = p.WASHER_OD / 2 + p.WASHER_CLEAR
+    ceiling = volume(base & box(pocket_r - 0.15, pocket_r - 0.05, -0.05, 0.05, -1, 20)) / 0.01
+    pocket_wall = across(base, p.CLIP_BUMP_Z, start=p.WASHER_OD / 2)
+    pole_wall = min(across(parts["pole"], z, side) for z in (30, 60, 90) for side in (-1, 1))
+    collar = across(base, p.BASE_H - 0.3)
+    roof = volume(post & box(-0.05, 0.05, 9.45, 9.55, p.BEND_TOP_Z + p.BEND_R, 125)) / 0.01
     thick = min(ceiling, pocket_wall, pole_wall, collar, roof)
-    add("Wall thickness", thick >= p.MIN_WALL and min(rim_roof, p.SHADE_WALL) >= p.MIN_THIN_WALL - EPS,
+    shade_wall = min(across(parts["shade"], z, side) for z in (104, 115, 126) for side in (-1, 1))
+    trim = min([across(finial, p.SHADE_Z1 + dz) for dz in np.arange(0.1, p.PIN_H, 0.2)]
+               + [across(parts[n], beads[0][0] - beads[0][2] * p.RING_FLAT + 0.1)
+                  for n, beads in (("ring-bottom", p.RING_BOTTOM), ("ring-middle", p.RING_MIDDLE), ("ring-top", p.RING_TOP))])
+    add("Wall thickness", thick >= p.MIN_WALL - EPS and min(rim_roof, shade_wall) >= p.MIN_THIN_WALL - 0.01
+        and trim >= p.MIN_TRIM_WALL,
         f"over the washer {ceiling:.1f}, round it {pocket_wall:.1f}, pole {pole_wall:.1f}, collar {collar:.1f}, over the "
-        f"post's slot {roof:.1f} (need ≥ {p.MIN_WALL}); shade {p.SHADE_WALL}, over the wire slot at the rim "
-        f"{rim_roof:.2f} (need ≥ {p.MIN_THIN_WALL})")
+        f"post's slot {roof:.1f} (need ≥ {p.MIN_WALL}); shade {shade_wall:.1f}, over the wire slot at the rim "
+        f"{rim_roof:.2f} (need ≥ {p.MIN_THIN_WALL}); rings and finial {trim:.2f} (need ≥ {p.MIN_TRIM_WALL})")
 
     # Pole engagement.
     low, high = p.BASE_H - p.POLE_Z0, p.POLE_Z1 - p.POST_Z0
@@ -165,7 +187,8 @@ def run(parts, printed):
 
     # Overall size.
     bb = Compound(list(parts.values())).bounding_box()
-    add("Size", p.HEIGHT[0] <= bb.max.Z <= p.HEIGHT[1],
-        f"{bb.max.Z:.1f} mm tall (card: {p.HEIGHT[0]:.0f}-{p.HEIGHT[1]:.0f}), base {p.BASE_D:.0f}, shade "
-        f"{bb.size.X:.1f} with its trim")
+    body = 2 * p.SHADE_R0
+    add("Size", p.HEIGHT[0] <= bb.max.Z <= p.HEIGHT[1] and p.SHADE_WIDTH[0] <= body <= p.SHADE_WIDTH[1],
+        f"{bb.max.Z:.1f} mm tall (card: {p.HEIGHT[0]:.0f}-{p.HEIGHT[1]:.0f}), base {p.BASE_D:.0f}, shade {body:.0f} "
+        f"(card: {p.SHADE_WIDTH[0]:.0f}-{p.SHADE_WIDTH[1]:.0f}), {bb.size.X:.1f} with its trim")
     return results

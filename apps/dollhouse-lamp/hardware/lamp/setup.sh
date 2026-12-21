@@ -40,11 +40,11 @@ if [ -x "$VENV/bin/python" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want"
 fi
 
 PY=""
-for candidate in python3.13 python3.12 python3.11 python3.10; do
+for candidate in python3.13 python3.12; do
   if command -v "$candidate" &>/dev/null; then PY="$candidate"; break; fi
 done
 if [ -z "$PY" ]; then
-  echo "ERROR: build123d needs Python 3.10–3.13; none found on PATH." >&2
+  echo "ERROR: build123d needs Python 3.12 or 3.13; none found on PATH." >&2
   exit 1
 fi
 
