@@ -105,6 +105,7 @@ jobs:
           pnpm nx run espframe-stand-10:cad-setup
           pnpm nx run media-room-remote-enclosure:cad-setup
           pnpm nx run basement-lights-wall-mount:cad-setup
+          pnpm nx run dollhouse-lamp:cad-setup
 
       - name: Generate releases
         env:

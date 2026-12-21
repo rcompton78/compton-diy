@@ -27,6 +27,7 @@ runs:
         ln -sfn /hdd/compton-diy/venv-espframe-stand-10 apps/espframe/hardware/stand-10/.venv
         ln -sfn /hdd/compton-diy/venv-media-room-remote-enclosure apps/media-room-dashboard/hardware/enclosure/.venv
         ln -sfn /hdd/compton-diy/venv-basement-lights-wall-mount apps/basement-lights-dashboard/hardware/wall-mount/.venv
+        ln -sfn /hdd/compton-diy/venv-dollhouse-lamp apps/dollhouse-lamp/hardware/lamp/.venv
         # Per-app PlatformIO lib_deps (COM-524): re-installing them on every run hit the
         # registry's per-IP download limit. Targets are pre-created because PlatformIO
         # can't create a dir through a dangling symlink, and kept per app because env
