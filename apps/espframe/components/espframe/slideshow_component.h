@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 enum SlideshowCommandKind : uint8_t {
   SLIDESHOW_COMMAND_NONE = 0,
@@ -107,6 +108,15 @@ struct SlideshowRuntimeState {
   std::string portrait_primary_asset_id;
   int companion_target_slot = 0;
   std::string portrait_companion_url;
+  // Next step of the widening companion search (next_immich_companion_step).
+  int companion_search_step = 0;
+  // A wider step is queued; prefetching waits so it can't take over the search.
+  bool companion_search_pending = false;
+  std::string companion_search_extra;
+  // Asset IDs of the last photos shown, oldest overwritten first.
+  static constexpr int RECENT_ASSET_COUNT = 16;
+  std::string recent_asset_ids[RECENT_ASSET_COUNT];
+  int recent_asset_next = 0;
   int portrait_preload_slot = -1;
   bool portrait_preload_left_ready = false;
   bool portrait_preload_right_ready = false;
@@ -169,6 +179,7 @@ class EspFrameSlideshow {
         portrait_pairing_enabled, active_slot_displayed, current_display, portrait,
         companion_target_slot, portrait_preload_slot, portrait_search_datetime,
         portrait_primary_asset_id);
+    if (action == SLIDESHOW_ACTION_FETCH_COMPANION) this->restart_companion_search_();
     this->emit_action(action, slot);
     return action;
   }
@@ -202,9 +213,9 @@ class EspFrameSlideshow {
     portrait.workflow_busy = true;
     portrait_primary_asset_id = meta.asset_id;
 
-    if (!meta.companion_url.empty()) {
+    if (!meta.companion.empty()) {
       portrait.companion_found = true;
-      portrait_companion_url = meta.companion_url;
+      portrait_companion_url = meta.companion.image_url;
       portrait.left_requested = true;
       this->emit_command(SLIDESHOW_COMMAND_START_PORTRAIT_LEFT, active_slot);
       return true;
@@ -214,6 +225,7 @@ class EspFrameSlideshow {
     portrait_companion_url = "";
     portrait_search_datetime = meta.datetime;
     companion_target_slot = active_slot;
+    this->restart_companion_search_();
     this->emit_command(SLIDESHOW_COMMAND_DEFER_COMPANION_SEARCH, active_slot, 200);
     return true;
   }
@@ -275,7 +287,7 @@ class EspFrameSlideshow {
     portrait_preload_left_ready = true;
     if (portrait_preload_slot >= 0) {
       SlotMeta &meta = this->slot_mut_(portrait_preload_slot, slot0, slot1, slot2);
-      if (!meta.companion_url.empty()) {
+      if (!meta.companion.empty()) {
         this->emit_command(SLIDESHOW_COMMAND_START_PRELOAD_RIGHT, portrait_preload_slot);
         return;
       }
@@ -370,7 +382,7 @@ class EspFrameSlideshow {
     SlotMeta &meta = this->slot_mut_(active_slot, slot0, slot1, slot2);
     if (meta.ready) {
       copy_slot_to_display(meta, current_display);
-      bool pair = meta.is_portrait && portrait_pairing_enabled;
+      bool pair = slot_wants_pair(meta, portrait_pairing_enabled);
       if (!pair) active_slot_displayed = true;
 
       bool preload_ready = pair && portrait_preload_slot == active_slot &&
@@ -417,9 +429,6 @@ class EspFrameSlideshow {
 
     SlotMeta &meta = this->slot_mut_(previous_slot, slot0, slot1, slot2);
     meta.ready = false;
-    meta.is_portrait = false;
-    meta.companion_url = "";
-    meta.datetime = "";
     copy_display_to_slot(current_display, meta);
     meta.pending_asset_id = current_display.asset_id;
     mark_slot_fetch_in_flight(previous_slot, flags, now_ms);
@@ -432,14 +441,19 @@ class EspFrameSlideshow {
                                   std::string &portrait_companion_url,
                                   int companion_target_slot, int active_slot,
                                   SlotMeta &slot0, SlotMeta &slot1, SlotMeta &slot2,
-                                  bool &active_slot_displayed) {
+                                  bool &active_slot_displayed, DisplayMeta &current_display,
+                                  bool search_exhausted) {
     portrait.companion_found = false;
     portrait_companion_url = "";
     portrait.left_requested = false;
     portrait.right_requested = false;
     SlotMeta &meta = this->slot_mut_(companion_target_slot, slot0, slot1, slot2);
-    meta.companion_url = "";
+    meta.companion = CompanionMeta{};
+    // A failed request may work next time; a search that ran every step won't.
+    meta.no_companion = search_exhausted;
     if (companion_target_slot == active_slot) {
+      current_display.companion = CompanionMeta{};
+      current_display.no_companion = search_exhausted;
       portrait.no_companion_active = true;
       portrait.workflow_busy = false;
       if (!active_slot_displayed) {
@@ -449,21 +463,35 @@ class EspFrameSlideshow {
     }
   }
 
-  bool on_companion_found(const std::string &companion_url, PortraitState &portrait,
+  bool on_companion_found(const CompanionMeta &companion, PortraitState &portrait,
                           std::string &portrait_companion_url, int companion_target_slot,
                           int active_slot, SlotMeta &slot0, SlotMeta &slot1,
                           SlotMeta &slot2, int &portrait_preload_slot,
                           bool &portrait_preload_left_ready,
-                          bool &portrait_preload_right_ready) {
-    if (companion_url.empty()) return false;
+                          bool &portrait_preload_right_ready, bool active_slot_displayed,
+                          DisplayMeta &current_display) {
+    if (companion.empty()) return false;
+
+    if (companion_target_slot != active_slot) {
+      this->slot_mut_(companion_target_slot, slot0, slot1, slot2).companion = companion;
+      // While a preloaded pair is on screen (or may still be, until the active
+      // photo replaces it) the preload images are the visible ones, so loading
+      // into them would overwrite the screen. The pair loads when it comes up.
+      if (portrait.using_preload || !active_slot_displayed) return true;
+      portrait_preload_slot = companion_target_slot;
+      portrait_preload_left_ready = false;
+      portrait_preload_right_ready = false;
+      this->emit_command(SLIDESHOW_COMMAND_START_PRELOAD_LEFT, companion_target_slot);
+      return true;
+    }
 
     portrait.no_companion_active = false;
     portrait.companion_found = true;
-    portrait_companion_url = companion_url;
-    SlotMeta &meta = this->slot_mut_(companion_target_slot, slot0, slot1, slot2);
-    meta.companion_url = companion_url;
+    portrait_companion_url = companion.image_url;
+    this->slot_mut_(companion_target_slot, slot0, slot1, slot2).companion = companion;
+    current_display.companion = companion;
 
-    if (companion_target_slot == active_slot && !portrait.left_requested && !portrait.left_ready) {
+    if (!portrait.left_requested && !portrait.left_ready) {
       portrait.left_ready = false;
       portrait.right_ready = false;
       portrait.left_requested = true;
@@ -472,15 +500,47 @@ class EspFrameSlideshow {
       return true;
     }
 
-    if (companion_target_slot != active_slot) {
-      portrait_preload_slot = companion_target_slot;
-      portrait_preload_left_ready = false;
-      portrait_preload_right_ready = false;
-      this->emit_command(SLIDESHOW_COMMAND_START_PRELOAD_LEFT, companion_target_slot);
-      return true;
-    }
-
     return true;
+  }
+
+  // Moves on to the next, wider search step.
+  void widen_companion_search() {
+    this->state_.companion_search_step++;
+    this->state_.companion_search_pending = true;
+  }
+
+  // True when the slot being searched for has since been given another photo.
+  bool companion_search_stale() const {
+    return this->state_.slot(this->state_.companion_target_slot).asset_id !=
+           this->state_.portrait_primary_asset_id;
+  }
+
+  // Whether `slot`'s pair is already loaded, so the photo never needs showing alone.
+  bool preloaded_pair_ready(int slot, bool portrait_pairing_enabled) const {
+    return this->state_.portrait_preload_slot == slot &&
+           this->state_.portrait_preload_left_ready && this->state_.portrait_preload_right_ready &&
+           slot_wants_pair(this->state_.slot(slot), portrait_pairing_enabled);
+  }
+
+  // Records what is on screen, so companion searches can avoid repeats.
+  void remember_shown() {
+    this->remember_asset_(this->state_.current_display.asset_id);
+    if (this->state_.portrait.is_pair)
+      this->remember_asset_(this->state_.current_display.companion.asset_id);
+  }
+
+  // Photos a companion search should avoid: recently shown, or already queued.
+  std::vector<std::string> companion_avoid_ids() const {
+    std::vector<std::string> ids;
+    for (const auto &id : this->state_.recent_asset_ids) {
+      if (!id.empty()) ids.push_back(id);
+    }
+    for (int i = 0; i < 3; i++) {
+      const SlotMeta &meta = this->state_.slot(i);
+      if (!meta.asset_id.empty()) ids.push_back(meta.asset_id);
+      if (!meta.companion.asset_id.empty()) ids.push_back(meta.companion.asset_id);
+    }
+    return ids;
   }
 
   bool begin_display_current(int active_slot, SlotMeta &slot0, SlotMeta &slot1,
@@ -488,7 +548,7 @@ class EspFrameSlideshow {
                              bool portrait_pairing_enabled, bool &active_slot_displayed) {
     SlotMeta &meta = this->slot_mut_(active_slot, slot0, slot1, slot2);
     portrait.is_pair = false;
-    bool pair = meta.is_portrait && portrait_pairing_enabled;
+    bool pair = slot_wants_pair(meta, portrait_pairing_enabled);
     if (!pair) {
       active_slot_displayed = true;
       portrait.workflow_busy = false;
@@ -503,7 +563,7 @@ class EspFrameSlideshow {
                              bool portrait_preload_left_ready,
                              bool portrait_preload_right_ready) {
     SlotMeta &meta = this->slot_mut_(active_slot, slot0, slot1, slot2);
-    bool pair = meta.is_portrait && portrait_pairing_enabled;
+    bool pair = slot_wants_pair(meta, portrait_pairing_enabled);
     if (!pair) return;
 
     if (portrait_preload_slot == active_slot && portrait_preload_left_ready &&
@@ -543,16 +603,13 @@ class EspFrameSlideshow {
                         bool portrait_preload_left_ready, bool portrait_preload_right_ready) {
     if (backlight_paused || retry_cooldown_active) return false;
     if (!active_slot_displayed) return false;
+    if (this->state_.companion_search_pending) return false;
 
-    const SlotMeta &active = this->slot_const_(active_slot, slot0, slot1, slot2);
-    bool active_portrait_busy = false;
-    if (active.is_portrait) {
-      bool left_pending = !portrait.left_ready;
-      bool right_pending = portrait.companion_found && !portrait.right_ready;
-      active_portrait_busy = left_pending || right_pending;
-    }
+    // Only downloads that are really running count: a photo shown alone, or a
+    // pair shown from the preload images, never sets left_ready.
+    bool active_portrait_busy = portrait.left_requested || portrait.right_requested;
 
-    bool preload_busy = (portrait_preload_slot != -1) &&
+    bool preload_busy = (portrait_preload_slot != -1) && portrait_preload_slot != active_slot &&
                         !(portrait_preload_left_ready && portrait_preload_right_ready);
     if (any_slot_fetch_in_flight(flags) || active_portrait_busy || preload_busy ||
         portrait.workflow_busy || noncritical_count > 0)
@@ -626,6 +683,21 @@ class EspFrameSlideshow {
   }
 
  private:
+  void restart_companion_search_() {
+    this->state_.companion_search_step = 0;
+    this->state_.companion_search_pending = false;
+  }
+
+  void remember_asset_(const std::string &asset_id) {
+    if (asset_id.empty()) return;
+    for (const auto &id : this->state_.recent_asset_ids) {
+      if (id == asset_id) return;
+    }
+    this->state_.recent_asset_ids[this->state_.recent_asset_next] = asset_id;
+    this->state_.recent_asset_next =
+        (this->state_.recent_asset_next + 1) % SlideshowRuntimeState::RECENT_ASSET_COUNT;
+  }
+
   static SlotMeta &slot_mut_(int slot, SlotMeta &slot0, SlotMeta &slot1, SlotMeta &slot2) {
     return slot == 0 ? slot0 : (slot == 1 ? slot1 : slot2);
   }

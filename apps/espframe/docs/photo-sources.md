@@ -128,6 +128,10 @@ Use **Layout** to control how photos are chosen and fitted to the screen.
 
 Portrait pairing is disabled while the screen is in portrait rotation.
 
+To find the second photo, the frame looks for another portrait photo from the same day, then within a week either side, then from any date. It stays within your chosen source and date filter, and prefers photos it hasn't shown recently. With **Memories**, it only looks up to two days either side of the photo's own date, in the same year. If it finds nothing after a few tries, the photo is shown alone.
+
+When the two photos have different dates or places, each one's text appears at the bottom of its own half of the screen.
+
 ---
 
 ## Metadata

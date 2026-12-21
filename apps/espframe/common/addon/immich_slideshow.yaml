@@ -458,7 +458,7 @@ script:
               case SLIDESHOW_COMMAND_START_PRELOAD_RIGHT: {
                 int s = cmd.slot >= 0 ? cmd.slot : id(espframe_core).slideshow().state().portrait_preload_slot;
                 auto &meta = get_slot(s, id(espframe_core).slideshow().state().slot0, id(espframe_core).slideshow().state().slot1, id(espframe_core).slideshow().state().slot2);
-                id(immich_portrait_preload_right).set_url(meta.companion_url);
+                id(immich_portrait_preload_right).set_url(meta.companion.image_url);
                 id(deferred_preload_right_update).execute();
                 break;
               }
@@ -492,37 +492,36 @@ script:
               case SLIDESHOW_COMMAND_LOG_NO_PREVIOUS:
                 ESP_LOGI("immich", "No previous image available");
                 break;
-              case SLIDESHOW_COMMAND_DISPLAY_PRELOADED_PAIR:
-                if (id(espframe_core).slideshow().state().portrait_preload_slot != id(espframe_core).slideshow().state().active_slot ||
-                    !id(espframe_core).slideshow().state().portrait_preload_left_ready || !id(espframe_core).slideshow().state().portrait_preload_right_ready) {
-                  ESP_LOGW("immich", "Preloaded pair not fully ready for active slot %d; deferring display", id(espframe_core).slideshow().state().active_slot);
-                  id(espframe_core).slideshow().state().diagnostic_reason = "preloaded pair not ready";
+              case SLIDESHOW_COMMAND_DISPLAY_PRELOADED_PAIR: {
+                auto &state = id(espframe_core).slideshow().state();
+                auto *left_dsc = get_lv_image_descriptor_(id(immich_portrait_preload_left), 0);
+                auto *right_dsc = get_lv_image_descriptor_(id(immich_portrait_preload_right), 0);
+                if (!state.portrait.using_preload ||
+                    left_dsc == nullptr || right_dsc == nullptr ||
+                    left_dsc->data == nullptr || right_dsc->data == nullptr ||
+                    id(immich_portrait_preload_left).get_width() <= 0 || id(immich_portrait_preload_left).get_height() <= 0 ||
+                    id(immich_portrait_preload_right).get_width() <= 0 || id(immich_portrait_preload_right).get_height() <= 0) {
+                  ESP_LOGW("immich", "Preloaded pair not usable for active slot %d; loading it again", state.active_slot);
+                  state.diagnostic_reason = "preloaded pair not ready";
                   id(log_immich_diag).execute();
-                  id(delayed_prefetch_chain).execute();
+                  state.portrait = PortraitState{};
+                  state.active_slot_displayed = false;
+                  id(immich_start_portrait_active).execute();
                   break;
                 }
                 lv_img_set_zoom(id(slideshow_img), ZOOM_IDENTITY);
                 lv_obj_add_flag(id(slideshow_img), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(portrait_pair_container), LV_OBJ_FLAG_HIDDEN);
-                {
-                  auto *left_dsc = get_lv_image_descriptor_(id(immich_portrait_preload_left), 0);
-                  auto *right_dsc = get_lv_image_descriptor_(id(immich_portrait_preload_right), 0);
-                  if (left_dsc == nullptr || right_dsc == nullptr ||
-                      left_dsc->data == nullptr || right_dsc->data == nullptr ||
-                      id(immich_portrait_preload_left).get_width() <= 0 || id(immich_portrait_preload_left).get_height() <= 0 ||
-                      id(immich_portrait_preload_right).get_width() <= 0 || id(immich_portrait_preload_right).get_height() <= 0) {
-                    ESP_LOGW("immich", "Preloaded portrait descriptor not ready; deferring pair display");
-                    id(espframe_core).slideshow().state().diagnostic_reason = "preloaded pair descriptor not ready";
-                    id(log_immich_diag).execute();
-                    id(delayed_prefetch_chain).execute();
-                    break;
-                  }
-                  lv_img_set_src(id(portrait_left_img), left_dsc);
-                  lv_img_set_src(id(portrait_right_img), right_dsc);
-                }
+                lv_img_set_src(id(portrait_left_img), left_dsc);
+                lv_img_set_src(id(portrait_right_img), right_dsc);
+                ESP_LOGI("immich", "PAIR displayed for slot %d (preloaded)", state.active_slot);
+                id(espframe_core).slideshow().remember_shown();
                 id(extract_accent_color).execute();
                 id(apply_warm_tones).execute();
+                id(update_clock_display).execute();
+                id(update_photo_metadata_display).execute();
                 break;
+              }
               case SLIDESHOW_COMMAND_NONE:
               default:
                 break;
@@ -690,6 +689,20 @@ script:
     then:
       - lvgl.page.show: slideshow_page
       - script.execute: hide_connection_failed
+      # A pair that's already loaded goes straight up, without showing its first
+      # photo alone for a moment.
+      - if:
+          condition:
+            lambda: 'return id(espframe_core).slideshow().preloaded_pair_ready(id(espframe_core).slideshow().state().active_slot, id(portrait_pairing_enabled).state);'
+          then:
+            - lambda: |-
+                auto &state = id(espframe_core).slideshow().state();
+                id(espframe_core).slideshow().after_display_current(
+                  state.active_slot, state.slot0, state.slot1, state.slot2, state.portrait,
+                  id(portrait_pairing_enabled).state, state.active_slot_displayed,
+                  state.portrait_preload_slot, state.portrait_preload_left_ready, state.portrait_preload_right_ready);
+                id(espframe_slideshow_dispatch).execute();
+            - script.stop: immich_display_current
       - lambda: |-
           lv_obj_clear_flag(id(slideshow_img), LV_OBJ_FLAG_HIDDEN);
           lv_obj_add_flag(id(portrait_pair_container), LV_OBJ_FLAG_HIDDEN);
@@ -711,6 +724,7 @@ script:
           id(espframe_core).slideshow().begin_display_current(
             s, id(espframe_core).slideshow().state().slot0, id(espframe_core).slideshow().state().slot1, id(espframe_core).slideshow().state().slot2, id(espframe_core).slideshow().state().portrait,
             id(portrait_pairing_enabled).state, id(espframe_core).slideshow().state().active_slot_displayed);
+          id(espframe_core).slideshow().remember_shown();
       - script.execute: extract_accent_color
       - script.execute: apply_warm_tones
       - lambda: |-
@@ -784,11 +798,20 @@ script:
     mode: single
     then:
       - lambda: |-
-          id(espframe_core).slideshow().show_previous(
+          const bool going_back = id(espframe_core).slideshow().show_previous(
             millis(), id(espframe_core).slideshow().state().active_slot, id(espframe_core).slideshow().state().active_slot_displayed,
             id(espframe_core).slideshow().state().last_advance_ms,
             id(espframe_core).slideshow().state().slot0, id(espframe_core).slideshow().state().slot1, id(espframe_core).slideshow().state().slot2, id(espframe_core).slideshow().state().current_display,
             id(espframe_core).slideshow().state().previous_display, id(espframe_core).slideshow().state().portrait, id(espframe_core).slideshow().state().slot_flags);
+          if (going_back) {
+            // The previous photo replaced a prefetched slot; drop that slot's
+            // preloaded pair so it can't be shown in its place.
+            auto &state = id(espframe_core).slideshow().state();
+            id(espframe_core).slideshow().clear_preload_for_slot(
+              state.active_slot, state.portrait_preload_slot, state.portrait_preload_left_ready,
+              state.portrait_preload_right_ready, state.preload_noncritical_in_flight,
+              state.noncritical_remote_updates_in_flight);
+          }
           id(espframe_slideshow_dispatch).execute();
 
   # Display portrait pair when both left and right images are ready
@@ -838,6 +861,7 @@ script:
           lv_obj_add_flag(id(slideshow_img), LV_OBJ_FLAG_HIDDEN);
           lv_obj_clear_flag(id(portrait_pair_container), LV_OBJ_FLAG_HIDDEN);
           ESP_LOGI("immich", "PAIR displayed for slot %d", id(espframe_core).slideshow().state().active_slot);
+          id(espframe_core).slideshow().remember_shown();
       - script.execute: extract_accent_color
       - script.execute: apply_warm_tones
       - script.execute: update_clock_display
@@ -849,27 +873,41 @@ script:
     mode: single
     then:
       - lambda: |-
-          std::string location_text;
-          std::string date_text;
-          if (id(espframe_core).slideshow().state().active_slot_displayed) {
-            if (id(photo_metadata_location_enabled).state && !id(espframe_core).slideshow().state().current_display.location.empty()) {
-              location_text = id(espframe_core).slideshow().state().current_display.location;
+          auto &state = id(espframe_core).slideshow().state();
+          const auto &shown = state.current_display;
+          auto location_for = [&](const std::string &location) -> std::string {
+            return id(photo_metadata_location_enabled).state ? location : "";
+          };
+          auto date_for = [&](const std::string &full_date, int year, int month, int day) -> std::string {
+            if (!id(photo_metadata_date_enabled).state) return "";
+            if (id(photo_metadata_date_format).current_option() == "Relative Date") {
+              auto now = id(sntp_time).now();
+              return now.is_valid() ? format_photo_age(year, month, day, now.year, now.month, now.day_of_month) : "";
             }
-            if (id(photo_metadata_date_enabled).state) {
-              const std::string mode = id(photo_metadata_date_format).current_option();
-              if (mode == "Relative Date") {
-                auto now = id(sntp_time).now();
-                if (now.is_valid()) {
-                  date_text = format_photo_age(id(espframe_core).slideshow().state().current_display.year, id(espframe_core).slideshow().state().current_display.month, id(espframe_core).slideshow().state().current_display.day,
-                                               now.year, now.month, now.day_of_month);
-                }
-              } else {
-                const std::string format = id(photo_metadata_date_taken_format).current_option();
-                if (format == "January 1, 2026" || format == "January 1, 2000" || format == "Month Day, Year") {
-                  date_text = format_photo_date_month_day_year(id(espframe_core).slideshow().state().current_display.year, id(espframe_core).slideshow().state().current_display.month, id(espframe_core).slideshow().state().current_display.day);
-                } else {
-                  date_text = id(espframe_core).slideshow().state().current_display.date;
-                }
+            const std::string format = id(photo_metadata_date_taken_format).current_option();
+            if (format == "January 1, 2026" || format == "January 1, 2000" || format == "Month Day, Year") {
+              return format_photo_date_month_day_year(year, month, day);
+            }
+            return full_date;
+          };
+
+          std::string location_text, date_text, left_location_text, left_date_text;
+          bool split = false;
+          if (state.active_slot_displayed) {
+            location_text = location_for(shown.location);
+            date_text = date_for(shown.date, shown.year, shown.month, shown.day);
+            if (state.portrait.is_pair && !shown.companion.empty()) {
+              const auto &right = shown.companion;
+              std::string right_location = location_for(right.location);
+              std::string right_date = date_for(right.date, right.year, right.month, right.day);
+              // Photos with the same date and place share the usual single text;
+              // otherwise each gets its own, on its half of the screen.
+              split = right_location != location_text || right_date != date_text;
+              if (split) {
+                left_location_text = location_text;
+                left_date_text = date_text;
+                location_text = right_location;
+                date_text = right_date;
               }
             }
           }
@@ -917,8 +955,20 @@ script:
             lv_obj_add_flag(id(portrait_metadata_date_label_shadow), LV_OBJ_FLAG_HIDDEN);
           }
 
-          lv_obj_update_layout(id(info_overlay));
-          const int32_t metadata_width = lv_obj_get_width(id(info_overlay));
+          // A split pair's texts each keep to their own half, with the overlay's
+          // screen-edge margin on both sides.
+          static const int32_t full_width = lv_obj_get_style_width(id(info_overlay), LV_PART_MAIN);
+          static const int32_t full_y = lv_obj_get_style_y(id(info_overlay), LV_PART_MAIN);
+          const int32_t margin = LV_ABS(lv_obj_get_style_x(id(info_overlay), LV_PART_MAIN));
+          const int32_t metadata_width = split ? id(screen_layout_width) / 2 - 2 * margin : full_width;
+          lv_obj_set_width(id(info_overlay), metadata_width);
+          // Labels only cut long text with dots when their height is fixed, and
+          // half a screen is too narrow for some places.
+          auto set_line_height = [&](lv_obj_t *label) {
+            lv_obj_set_height(label, split ? lv_font_get_line_height(lv_obj_get_style_text_font(label, LV_PART_MAIN)) : LV_SIZE_CONTENT);
+          };
+          set_line_height(id(photo_metadata_location_label));
+          set_line_height(id(photo_metadata_location_label_shadow));
           lv_obj_set_width(id(photo_metadata_overlay), metadata_width);
           lv_obj_set_width(id(photo_metadata_shadow_row), metadata_width);
           lv_obj_set_width(id(photo_metadata_row), metadata_width);
@@ -931,6 +981,39 @@ script:
             lv_obj_add_flag(id(photo_metadata_overlay), LV_OBJ_FLAG_HIDDEN);
           } else {
             lv_obj_clear_flag(id(photo_metadata_overlay), LV_OBJ_FLAG_HIDDEN);
+          }
+
+          auto set_left_label = [&](lv_obj_t *label, lv_obj_t *shadow, const std::string &text) {
+            for (lv_obj_t *obj : {label, shadow}) {
+              lv_label_set_text(obj, text.c_str());
+              lv_obj_set_width(obj, metadata_width);
+              set_line_height(obj);
+              if (text.empty()) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            }
+          };
+          if (split) {
+            set_left_label(id(pair_left_location_label), id(pair_left_location_label_shadow), left_location_text);
+            set_left_label(id(pair_left_date_label), id(pair_left_date_label_shadow), left_date_text);
+            lv_obj_clear_flag(id(pair_left_metadata), LV_OBJ_FLAG_HIDDEN);
+          } else {
+            lv_obj_add_flag(id(pair_left_metadata), LV_OBJ_FLAG_HIDDEN);
+          }
+
+          // Where a split text would sit on the clock, move it above the clock.
+          lv_obj_set_y(id(info_overlay), full_y);
+          lv_obj_set_y(id(pair_left_metadata), full_y);
+          if (split && !lv_obj_has_flag(id(clock_container), LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_update_layout(id(slideshow_page)->obj);
+            lv_area_t clock;
+            lv_obj_get_coords(id(clock_container), &clock);
+            for (lv_obj_t *text : {id(info_overlay), id(pair_left_metadata)}) {
+              lv_area_t area;
+              lv_obj_get_coords(text, &area);
+              if (area.x1 <= clock.x2 && area.x2 >= clock.x1 && area.y1 <= clock.y2 && area.y2 >= clock.y1) {
+                lv_obj_set_y(text, full_y - (area.y2 - clock.y1 + 1));
+              }
+            }
           }
 
   # Prefetch chain: fill the next empty slot(s) ahead of active_slot (skipped when backlight paused)

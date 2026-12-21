@@ -10,6 +10,12 @@
 static constexpr uint16_t ZOOM_IDENTITY = 256;
 static constexpr uint16_t IMMICH_ALBUM_PAGE_SIZE = 16;
 static constexpr uint16_t IMMICH_METADATA_PAGE_SIZE = 5;
+// Photos asked for in each portrait companion search. Immich has no orientation
+// filter, so the frame picks the portrait ones out of a random handful. A
+// response over the request's 32kB buffer is cut off and can't be parsed.
+static constexpr int IMMICH_COMPANION_SEARCH_SIZE = 10;
+static constexpr int IMMICH_COMPANION_NEARBY_DAYS = 7;
+static constexpr int IMMICH_COMPANION_MEMORY_DAYS = 2;
 
 // Owns the complete state of the Immich request pipeline. Keeping these values
 // together makes reset, retry, and cooldown transitions atomic instead of
@@ -147,6 +153,14 @@ struct ImmichRequestState {
     this->consecutive_failures++;
     if (this->failure_window_started_ms == 0) this->failure_window_started_ms = now_ms;
   }
+};
+
+// The second photo of a portrait pair, with what its own on-screen text needs.
+struct CompanionMeta {
+  std::string asset_id, image_url, date, location;
+  int year = 0, month = 0, day = 0;
+
+  bool empty() const { return this->image_url.empty(); }
 };
 
 struct ImmichAssetMeta {
@@ -295,13 +309,86 @@ inline std::string build_immich_date_filter_extra(const ImmichDateRange &range) 
   return extra;
 }
 
-inline std::string build_immich_companion_date_filter_extra(const std::string &day,
-                                                           const ImmichDateRange &range) {
-  std::string after = day + "T00:00:00.000Z";
-  std::string before = day + "T23:59:59.999Z";
-  if (!range.from.empty() && range.from > day) after = range.from + "T00:00:00.000Z";
-  if (!range.to.empty() && range.to < day) before = range.to + "T23:59:59.999Z";
-  return "\"takenAfter\":\"" + after + "\",\"takenBefore\":\"" + before + "\"";
+inline bool parse_iso_day(const std::string &text, int &year, int &month, int &day) {
+  if (text.size() < 10) return false;
+  year = atoi(text.substr(0, 4).c_str());
+  month = atoi(text.substr(5, 2).c_str());
+  day = atoi(text.substr(8, 2).c_str());
+  return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+// Dates `days` either side of `day`, clipped to the date filter. False when
+// nothing is left, or when `day` isn't a date.
+inline bool build_immich_companion_nearby_extra(const std::string &day, int days,
+                                                const ImmichDateRange &range,
+                                                std::string &extra) {
+  int year = 0, month = 0, dom = 0;
+  if (!parse_iso_day(day, year, month, dom)) return false;
+  std::string from = immich_format_iso_date_offset(year, month, dom, -days);
+  std::string to = immich_format_iso_date_offset(year, month, dom, days);
+  if (!range.from.empty() && range.from > from) from = range.from;
+  if (!range.to.empty() && range.to < to) to = range.to;
+  if (from > to) return false;
+  extra.clear();
+  append_immich_taken_range(extra, from, to);
+  return true;
+}
+
+// The companion search widens one request at a time: the photo's own day, then
+// a week either side, then any date the filter allows (tried twice, since each
+// request is a random handful). A Memories photo stays within two days of its
+// date in its own year and never searches the whole library; like the Memories
+// fetch itself, it ignores the date filter.
+//
+// Returns the first step at or after `step` that has dates to search and fills
+// `extra` with them, or -1 when there are no steps left.
+inline int next_immich_companion_step(int step, const std::string &day,
+                                      const ImmichDateRange &range, bool memories,
+                                      std::string &extra) {
+  if (step < 0) step = 0;
+  const ImmichDateRange no_range;
+  const ImmichDateRange &limits = memories ? no_range : range;
+  const int last_step = memories ? 1 : 3;
+  for (; step <= last_step; step++) {
+    if (step <= 1) {
+      const int nearby = memories ? IMMICH_COMPANION_MEMORY_DAYS : IMMICH_COMPANION_NEARBY_DAYS;
+      if (build_immich_companion_nearby_extra(day, step == 0 ? 0 : nearby, limits, extra))
+        return step;
+      continue;
+    }
+    extra = build_immich_date_filter_extra(limits);
+    return step;
+  }
+  extra.clear();
+  return -1;
+}
+
+struct ImmichCompanionCandidate {
+  std::string asset_id;
+  bool is_portrait = false;
+};
+
+// Index of the photo to pair with `primary_asset_id`, or -1. Photos in `avoid`
+// (recently shown, or about to be) are used only when nothing else fits.
+inline int pick_immich_companion_index(const std::vector<ImmichCompanionCandidate> &candidates,
+                                       const std::string &primary_asset_id,
+                                       const std::vector<std::string> &avoid) {
+  int repeat = -1;
+  for (size_t i = 0; i < candidates.size(); i++) {
+    const auto &candidate = candidates[i];
+    if (candidate.asset_id.empty() || !candidate.is_portrait) continue;
+    if (candidate.asset_id == primary_asset_id) continue;
+    bool avoided = false;
+    for (const auto &id : avoid) {
+      if (id == candidate.asset_id) {
+        avoided = true;
+        break;
+      }
+    }
+    if (!avoided) return static_cast<int>(i);
+    if (repeat < 0) repeat = static_cast<int>(i);
+  }
+  return repeat;
 }
 
 inline std::vector<std::string> split_uuid_csv(const std::string &csv) {
@@ -572,19 +659,11 @@ inline std::string parse_immich_asset_object(JsonObject asset,
   int photo_year = 0, photo_month = 0, photo_day = 0;
   bool is_portrait = false;
   bool orientation_known = false;
-  auto read_date = [](const std::string &raw, int &year, int &month, int &day) {
-    if (raw.size() < 10) return false;
-    year = atoi(raw.substr(0, 4).c_str());
-    month = atoi(raw.substr(5, 2).c_str());
-    day = atoi(raw.substr(8, 2).c_str());
-    return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
-  };
-
   std::string local_datetime;
   if (asset["localDateTime"].is<const char *>()) {
     std::string raw = asset["localDateTime"].as<std::string>();
     local_datetime = raw;
-    if (read_date(raw, photo_year, photo_month, photo_day))
+    if (parse_iso_day(raw, photo_year, photo_month, photo_day))
       photo_date = format_photo_date_full(photo_year, photo_month, photo_day);
   }
 
@@ -602,7 +681,7 @@ inline std::string parse_immich_asset_object(JsonObject asset,
 
     if (photo_date.empty() && exif["dateTimeOriginal"].is<const char *>()) {
       std::string raw = exif["dateTimeOriginal"].as<std::string>();
-      if (read_date(raw, photo_year, photo_month, photo_day))
+      if (parse_iso_day(raw, photo_year, photo_month, photo_day))
         photo_date = format_photo_date_full(photo_year, photo_month, photo_day);
     }
 
@@ -812,38 +891,37 @@ inline std::string pick_immich_timeline_asset_id(const std::string &body,
   return pick_immich_timeline_asset_id_from_candidates(candidates, orientation_filter);
 }
 
-inline std::string find_immich_portrait_companion_url(const std::string &body,
-                                                      const std::string &base_url,
-                                                      const std::string &primary_asset_id) {
+// Picks the pair's second photo out of a /api/search/random response. False when
+// the response holds no other portrait photo.
+inline bool find_immich_portrait_companion(const std::string &body,
+                                           const std::string &base_url,
+                                           const std::string &primary_asset_id,
+                                           const std::vector<std::string> &avoid,
+                                           CompanionMeta &out) {
   auto doc = esphome::json::parse_json(body);
-  if (doc.isNull() || !doc.is<JsonArray>()) return "";
+  if (doc.isNull() || !doc.is<JsonArray>()) return false;
 
   JsonArray arr = doc.as<JsonArray>();
+  std::vector<ImmichCompanionCandidate> candidates;
   for (size_t i = 0; i < arr.size(); i++) {
-    JsonObject asset = arr[i].as<JsonObject>();
-    if (asset.isNull() || !asset["id"].is<const char *>()) continue;
-
-    std::string asset_id = asset["id"].as<std::string>();
-    if (asset_id == primary_asset_id) continue;
-
-    JsonObject exif = asset["exifInfo"].as<JsonObject>();
-    if (exif.isNull()) continue;
-
-    int width = 0;
-    int height = 0;
-    if (exif["exifImageWidth"].is<int>()) width = exif["exifImageWidth"].as<int>();
-    if (exif["exifImageHeight"].is<int>()) height = exif["exifImageHeight"].as<int>();
-
-    std::string orientation;
-    if (exif["orientation"].is<const char *>()) orientation = exif["orientation"].as<std::string>();
-    if (orientation == "5" || orientation == "6" || orientation == "7" || orientation == "8")
-      std::swap(width, height);
-
-    if (width <= 0 || height <= 0 || height <= width) continue;
-    return base_url + "/api/assets/" + asset_id + "/thumbnail?size=preview";
+    ImmichAssetMeta meta;
+    parse_immich_asset_object(arr[i].as<JsonObject>(), base_url, &meta);
+    candidates.push_back({meta.asset_id, meta.is_portrait});
   }
 
-  return "";
+  int pick = pick_immich_companion_index(candidates, primary_asset_id, avoid);
+  if (pick < 0) return false;
+
+  ImmichAssetMeta meta;
+  if (parse_immich_asset_object(arr[pick].as<JsonObject>(), base_url, &meta).empty()) return false;
+  out.asset_id = meta.asset_id;
+  out.image_url = meta.image_url;
+  out.date = meta.date;
+  out.location = meta.location;
+  out.year = meta.year;
+  out.month = meta.month;
+  out.day = meta.day;
+  return true;
 }
 
 #endif  // USE_JSON

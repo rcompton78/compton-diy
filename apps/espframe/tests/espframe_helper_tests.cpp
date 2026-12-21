@@ -14,11 +14,16 @@ struct PhotoMeta {
   std::string asset_id, image_url, date, location, person;
   int year = 0, month = 0, day = 0;
   uint16_t zoom = ZOOM_IDENTITY;
+  bool is_portrait = false;
+  std::string datetime, source_id;
+  bool from_memories = false;
+  CompanionMeta companion;
+  bool no_companion = false;
 };
 
 struct SlotMeta : PhotoMeta {
-  std::string datetime, companion_url, pending_asset_id;
-  bool ready = false, is_portrait = false;
+  std::string pending_asset_id;
+  bool ready = false;
 };
 
 struct DisplayMeta : PhotoMeta {
@@ -176,9 +181,6 @@ static void test_immich_body_helpers() {
   ImmichDateRange fixed = resolve_immich_date_filter(
       true, "Fixed Range", 1, "Months", true, 2026, 4, 21,
       "2024-05-01", "2024-05-31");
-  assert(build_immich_companion_date_filter_extra("2024-05-10", fixed) ==
-         "\"takenAfter\":\"2024-05-10T00:00:00.000Z\","
-         "\"takenBefore\":\"2024-05-10T23:59:59.999Z\"");
 
   assert(build_uuid_json_array(" a, b ,, c ") == "[\"a\",\"b\",\"c\"]");
   assert(immich_source_has_required_ids("All Photos", "", "", ""));
@@ -341,6 +343,72 @@ static SlotMeta make_slot(const std::string &asset_id, bool portrait) {
   return meta;
 }
 
+static CompanionMeta make_companion(const std::string &asset_id) {
+  CompanionMeta companion;
+  companion.asset_id = asset_id;
+  companion.image_url = "https://example.test/" + asset_id;
+  companion.date = "date of " + asset_id;
+  return companion;
+}
+
+static std::string taken_range(const std::string &from, const std::string &to) {
+  return "\"takenAfter\":\"" + from + "T00:00:00.000Z\",\"takenBefore\":\"" + to +
+         "T23:59:59.999Z\"";
+}
+
+static void test_companion_search_steps() {
+  const std::string day = "2024-05-10T18:30:00.000Z";
+  std::string extra;
+
+  // No date filter: same day, a week either side, then any date twice.
+  ImmichDateRange open;
+  assert(next_immich_companion_step(0, day, open, false, extra) == 0);
+  assert(extra == taken_range("2024-05-10", "2024-05-10"));
+  assert(next_immich_companion_step(1, day, open, false, extra) == 1);
+  assert(extra == taken_range("2024-05-03", "2024-05-17"));
+  assert(next_immich_companion_step(2, day, open, false, extra) == 2);
+  assert(extra.empty());
+  assert(next_immich_companion_step(3, day, open, false, extra) == 3);
+  assert(next_immich_companion_step(4, day, open, false, extra) == -1);
+
+  // Every step stays inside the date filter.
+  ImmichDateRange fixed;
+  fixed.from = "2024-05-08";
+  fixed.to = "2024-05-31";
+  assert(next_immich_companion_step(0, day, fixed, false, extra) == 0);
+  assert(extra == taken_range("2024-05-10", "2024-05-10"));
+  assert(next_immich_companion_step(1, day, fixed, false, extra) == 1);
+  assert(extra == taken_range("2024-05-08", "2024-05-17"));
+  assert(next_immich_companion_step(2, day, fixed, false, extra) == 2);
+  assert(extra == taken_range("2024-05-08", "2024-05-31"));
+
+  // Steps with no dates left are skipped, as are both dated steps without a date.
+  fixed.from = "2024-05-12";
+  assert(next_immich_companion_step(0, day, fixed, false, extra) == 1);
+  assert(extra == taken_range("2024-05-12", "2024-05-17"));
+  assert(next_immich_companion_step(0, "", fixed, false, extra) == 2);
+  assert(next_immich_companion_step(0, "not a date", fixed, false, extra) == 2);
+
+  // Memories stay near the photo's own date and ignore the date filter.
+  assert(next_immich_companion_step(0, day, fixed, true, extra) == 0);
+  assert(extra == taken_range("2024-05-10", "2024-05-10"));
+  assert(next_immich_companion_step(1, day, fixed, true, extra) == 1);
+  assert(extra == taken_range("2024-05-08", "2024-05-12"));
+  assert(next_immich_companion_step(2, day, fixed, true, extra) == -1);
+  assert(next_immich_companion_step(0, "", fixed, true, extra) == -1);
+}
+
+static void test_companion_pick() {
+  const std::vector<ImmichCompanionCandidate> photos = {
+      {"primary", true}, {"landscape", false}, {"", true}, {"seen", true}, {"fresh", true}};
+  assert(pick_immich_companion_index(photos, "primary", {}) == 3);
+  assert(pick_immich_companion_index(photos, "primary", {"seen"}) == 4);
+  // A repeat beats showing the photo alone, but never the same photo twice.
+  assert(pick_immich_companion_index(photos, "primary", {"seen", "fresh"}) == 3);
+  assert(pick_immich_companion_index({{"primary", true}, {"landscape", false}}, "primary", {}) == -1);
+  assert(pick_immich_companion_index({}, "primary", {}) == -1);
+}
+
 static void test_slideshow_slot_actions() {
   SlotFlags flags;
   int noncritical_count = 0;
@@ -382,6 +450,36 @@ static void test_slideshow_slot_actions() {
   assert(companion_slot == 2);
   assert(search_datetime == queued_portrait.datetime);
   assert(primary_asset_id == queued_portrait.asset_id);
+
+  // A new photo in the same slot is searched for again.
+  SlotMeta next_portrait = make_slot("portrait-prefetch-2", true);
+  action = SlideshowController::handle_slot_download_finished(
+      2, next_portrait, flags, noncritical_count, retries, 0, true, displayed, current,
+      portrait, companion_slot, -1, search_datetime, primary_asset_id);
+  assert(action == SLIDESHOW_ACTION_FETCH_COMPANION);
+  assert(primary_asset_id == next_portrait.asset_id);
+
+  // A prefetched photo doesn't take over the active photo's running search.
+  portrait.workflow_busy = true;
+  companion_slot = 0;
+  primary_asset_id = "active-search";
+  action = SlideshowController::handle_slot_download_finished(
+      2, queued_portrait, flags, noncritical_count, retries, 0, true, displayed, current,
+      portrait, companion_slot, -1, search_datetime, primary_asset_id);
+  assert(action == SLIDESHOW_ACTION_PREFETCH);
+  assert(companion_slot == 0);
+  assert(primary_asset_id == "active-search");
+  portrait.workflow_busy = false;
+
+  // A photo already known to have no companion is shown alone at once.
+  SlotMeta alone = make_slot("alone", true);
+  alone.no_companion = true;
+  displayed = false;
+  action = SlideshowController::handle_slot_download_finished(
+      0, alone, flags, noncritical_count, retries, 0, true, displayed, current,
+      portrait, companion_slot, -1, search_datetime, primary_asset_id);
+  assert(action == SLIDESHOW_ACTION_DISPLAY_CURRENT);
+  assert(displayed);
 
   SlotMeta stale = make_slot("new", false);
   stale.pending_asset_id = "old";
@@ -540,6 +638,26 @@ static void test_slideshow_component_prefetch_and_deferred_updates() {
   assert(!slideshow.has_command());
   flags.fetch_in_flight[2] = false;
 
+  // A portrait photo shown alone, or from the preload images, doesn't hold up
+  // prefetching; a pair download or a queued wider search does.
+  slot0.is_portrait = true;
+  portrait.right_requested = true;
+  assert(!slideshow.request_prefetch(
+      false, false, 3600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
+      flags, queue, portrait, true, 0, -1, false, false));
+  portrait.right_requested = false;
+  slideshow.widen_companion_search();
+  assert(!slideshow.request_prefetch(
+      false, false, 3600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
+      flags, queue, portrait, true, 0, -1, false, false));
+  slideshow.state().companion_search_pending = false;
+  portrait.no_companion_active = true;
+  assert(slideshow.request_prefetch(
+      false, false, 3600, last_prefetch, 0, target_slot, slot0, slot1, slot2,
+      flags, queue, portrait, true, 0, -1, false, false));
+  assert(slideshow.pop_command(cmd));
+  assert(cmd.kind == SLIDESHOW_COMMAND_FETCH_INTO_SLOT);
+
   int noncritical_count = 0;
   bool update = slideshow.request_deferred_slot_update(1, 0, flags, false, noncritical_count);
   assert(update);
@@ -576,7 +694,7 @@ static void test_slideshow_component_prefetch_and_deferred_updates() {
 static void test_slideshow_component_portrait_flow() {
   EspFrameSlideshow slideshow;
   SlotMeta slot0 = make_slot("portrait-active", true);
-  slot0.companion_url = "https://example.test/companion";
+  slot0.companion = make_companion("companion");
   SlotMeta slot1 = make_slot("slot1", false);
   SlotMeta slot2 = make_slot("slot2", false);
   PortraitState portrait;
@@ -594,7 +712,7 @@ static void test_slideshow_component_portrait_flow() {
   assert(portrait.companion_found);
   assert(portrait.left_requested);
   assert(primary_id == "portrait-active");
-  assert(companion_url == slot0.companion_url);
+  assert(companion_url == slot0.companion.image_url);
 
   SlideshowCommand cmd;
   assert(slideshow.pop_command(cmd));
@@ -616,7 +734,6 @@ static void test_slideshow_component_portrait_flow() {
 
   PortraitState searching;
   SlotMeta no_companion = make_slot("portrait-search", true);
-  no_companion.companion_url = "";
   bool search_started = slideshow.start_active_portrait(
       0, no_companion, slot1, slot2, searching, displayed, primary_id, companion_url,
       search_datetime, companion_slot);
@@ -666,7 +783,7 @@ static void test_slideshow_component_preload_flow() {
   EspFrameSlideshow slideshow;
   SlotMeta slot0 = make_slot("active", false);
   SlotMeta slot1 = make_slot("portrait-preload", true);
-  slot1.companion_url = "https://example.test/preload-companion";
+  slot1.companion = make_companion("preload-companion");
   SlotMeta slot2 = make_slot("slot2", false);
   bool left_ready = false;
   bool right_ready = false;
@@ -773,6 +890,9 @@ static void test_slideshow_component_previous_flow() {
   previous.asset_id = "previous";
   previous.image_url = "https://example.test/previous";
   previous.valid = true;
+  previous.is_portrait = true;
+  previous.datetime = "2025-01-02T03:04:05";
+  previous.companion = make_companion("previous-companion");
   PortraitState portrait;
   SlotFlags flags;
   int active_slot = 0;
@@ -787,6 +907,10 @@ static void test_slideshow_component_previous_flow() {
   assert(!displayed);
   assert(current.asset_id == "previous");
   assert(slot2.pending_asset_id == "previous");
+  // Going back shows the same pair, not a new companion.
+  assert(slot2.is_portrait);
+  assert(slot2.datetime == "2025-01-02T03:04:05");
+  assert(slot2.companion.asset_id == "previous-companion");
   assert(flags.fetch_in_flight[2]);
   SlideshowCommand cmd;
   assert(slideshow.pop_command(cmd));
@@ -811,15 +935,17 @@ static void test_slideshow_component_companion_result_flow() {
   int preload_slot = -1;
   bool preload_left_ready = true;
   bool preload_right_ready = true;
+  DisplayMeta current;
 
   bool handled = slideshow.on_companion_found(
-      "https://example.test/companion", portrait, companion_url, 0, 0,
-      slot0, slot1, slot2, preload_slot, preload_left_ready, preload_right_ready);
+      make_companion("companion"), portrait, companion_url, 0, 0,
+      slot0, slot1, slot2, preload_slot, preload_left_ready, preload_right_ready, true, current);
   assert(handled);
   assert(portrait.companion_found);
   assert(portrait.left_requested);
   assert(companion_url == "https://example.test/companion");
-  assert(slot0.companion_url == companion_url);
+  assert(slot0.companion.image_url == companion_url);
+  assert(current.companion.date == "date of companion");
   SlideshowCommand cmd;
   assert(slideshow.pop_command(cmd));
   assert(cmd.kind == SLIDESHOW_COMMAND_START_PORTRAIT_LEFT);
@@ -828,28 +954,125 @@ static void test_slideshow_component_companion_result_flow() {
   portrait = PortraitState{};
   companion_url = "";
   handled = slideshow.on_companion_found(
-      "https://example.test/preload-companion", portrait, companion_url, 1, 0,
-      slot0, slot1, slot2, preload_slot, preload_left_ready, preload_right_ready);
+      make_companion("preload-companion"), portrait, companion_url, 1, 0,
+      slot0, slot1, slot2, preload_slot, preload_left_ready, preload_right_ready, true, current);
   assert(handled);
   assert(preload_slot == 1);
   assert(!preload_left_ready);
   assert(!preload_right_ready);
-  assert(slot1.companion_url == "https://example.test/preload-companion");
+  assert(slot1.companion.asset_id == "preload-companion");
+  assert(current.companion.asset_id == "companion");
   assert(slideshow.pop_command(cmd));
   assert(cmd.kind == SLIDESHOW_COMMAND_START_PRELOAD_LEFT);
   assert(cmd.slot == 1);
 
+  // The preload images are on screen, so the next pair must not load into them.
+  portrait.using_preload = true;
+  preload_slot = -1;
+  assert(slideshow.on_companion_found(
+      make_companion("later"), portrait, companion_url, 2, 0, slot0, slot1, slot2,
+      preload_slot, preload_left_ready, preload_right_ready, true, current));
+  assert(slot2.companion.asset_id == "later");
+  assert(preload_slot == -1);
+  assert(!slideshow.has_command());
+  portrait.using_preload = false;
+  // Nor while the next photo is still loading over them.
+  assert(slideshow.on_companion_found(
+      make_companion("later"), portrait, companion_url, 2, 0, slot0, slot1, slot2,
+      preload_slot, preload_left_ready, preload_right_ready, false, current));
+  assert(!slideshow.has_command());
+
   bool displayed = false;
   portrait.workflow_busy = true;
   slideshow.handle_companion_not_found(
-      portrait, companion_url, 0, 0, slot0, slot1, slot2, displayed);
+      portrait, companion_url, 0, 0, slot0, slot1, slot2, displayed, current, false);
+  assert(!slot0.no_companion);
   assert(!portrait.companion_found);
   assert(portrait.no_companion_active);
   assert(!portrait.workflow_busy);
   assert(displayed);
-  assert(slot0.companion_url.empty());
+  assert(slot0.companion.empty());
+  assert(current.companion.empty());
   assert(slideshow.pop_command(cmd));
   assert(cmd.kind == SLIDESHOW_COMMAND_DISPLAY_CURRENT);
+
+  slideshow.handle_companion_not_found(
+      portrait, companion_url, 1, 0, slot0, slot1, slot2, displayed, current, true);
+  assert(slot1.no_companion);
+  assert(!slot_wants_pair(slot1, true));
+  assert(!slideshow.has_command());
+}
+
+static void test_companion_search_state() {
+  EspFrameSlideshow slideshow;
+  auto &state = slideshow.state();
+  state.slot1 = make_slot("portrait", true);
+  state.companion_target_slot = 1;
+  state.portrait_primary_asset_id = "portrait";
+  assert(!slideshow.companion_search_stale());
+  slideshow.widen_companion_search();
+  assert(state.companion_search_step == 1);
+  assert(state.companion_search_pending);
+
+  // The slot got another photo, so the queued search is dropped.
+  state.slot1 = make_slot("replacement", true);
+  assert(slideshow.companion_search_stale());
+
+  // Activating a photo restarts the search at the same day.
+  state.active_slot = 1;
+  assert(slideshow.start_active_portrait(
+      1, state.slot0, state.slot1, state.slot2, state.portrait, false,
+      state.portrait_primary_asset_id, state.portrait_companion_url,
+      state.portrait_search_datetime, state.companion_target_slot));
+  assert(state.companion_search_step == 0);
+  assert(!state.companion_search_pending);
+  assert(!slideshow.companion_search_stale());
+
+  // Shown photos are remembered once each, the oldest dropped first.
+  slideshow.reset_state();
+  copy_slot_to_display(make_slot("first", true), state.current_display);
+  state.current_display.companion = make_companion("second");
+  slideshow.remember_shown();
+  assert(slideshow.companion_avoid_ids() == std::vector<std::string>{"first"});
+  state.portrait.is_pair = true;
+  slideshow.remember_shown();
+  assert((slideshow.companion_avoid_ids() == std::vector<std::string>{"first", "second"}));
+  state.portrait.is_pair = false;
+  for (int i = 0; i < 15; i++) {
+    state.current_display.asset_id = "photo" + std::to_string(i);
+    slideshow.remember_shown();
+  }
+  std::vector<std::string> avoid = slideshow.companion_avoid_ids();
+  assert(avoid.size() == 16);
+  assert(avoid[0] == "photo14");
+  assert(avoid[1] == "second");
+}
+
+static void test_preloaded_pair_reaches_display() {
+  EspFrameSlideshow slideshow;
+  auto &state = slideshow.state();
+  state.slot1 = make_slot("portrait", true);
+  state.slot1.companion = make_companion("companion");
+  state.active_slot = 1;
+  state.portrait_preload_slot = 1;
+  state.portrait_preload_left_ready = true;
+  assert(!slideshow.preloaded_pair_ready(1, true));
+  state.portrait_preload_right_ready = true;
+  assert(slideshow.preloaded_pair_ready(1, true));
+  assert(!slideshow.preloaded_pair_ready(1, false));
+  assert(!slideshow.preloaded_pair_ready(2, true));
+
+  slideshow.after_display_current(1, state.slot0, state.slot1, state.slot2, state.portrait, true,
+                                  state.active_slot_displayed, state.portrait_preload_slot,
+                                  state.portrait_preload_left_ready,
+                                  state.portrait_preload_right_ready);
+  // What the YAML command handler checks before putting the pair on screen.
+  assert(state.portrait.using_preload);
+  assert(state.portrait.is_pair);
+  assert(state.active_slot_displayed);
+  SlideshowCommand cmd;
+  assert(slideshow.pop_command(cmd));
+  assert(cmd.kind == SLIDESHOW_COMMAND_DISPLAY_PRELOADED_PAIR);
 }
 
 static void test_slideshow_component_display_current_flow() {
@@ -974,6 +1197,8 @@ int main() {
   test_duration_helpers();
   test_immich_body_helpers();
   test_immich_request_state();
+  test_companion_search_steps();
+  test_companion_pick();
   test_slideshow_slot_actions();
   test_fetch_queue_and_error_handling();
   test_slideshow_component_commands();
@@ -983,6 +1208,8 @@ int main() {
   test_slideshow_component_navigation_flow();
   test_slideshow_component_previous_flow();
   test_slideshow_component_companion_result_flow();
+  test_companion_search_state();
+  test_preloaded_pair_reaches_display();
   test_slideshow_component_display_current_flow();
   test_configuration_contract_capabilities();
   test_double_tap_navigation();

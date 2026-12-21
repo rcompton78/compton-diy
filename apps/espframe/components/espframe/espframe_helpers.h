@@ -57,12 +57,22 @@ struct PhotoMeta {
   std::string asset_id, image_url, date, location, person;
   int year = 0, month = 0, day = 0;
   uint16_t zoom = ZOOM_IDENTITY;
+  bool is_portrait = false;
+  std::string datetime;
+  // The album or person this photo was fetched from, so its companion comes
+  // from the same one. Empty for the other sources.
+  std::string source_id;
+  bool from_memories = false;
+  // The photo paired with this one, kept here so going back shows the same pair.
+  // no_companion: every search step ran and found nothing, so don't search again.
+  CompanionMeta companion;
+  bool no_companion = false;
 };
 
 struct SlotMeta : PhotoMeta {
   // Runtime state for one slot in the 3-image ring buffer.
-  std::string datetime, companion_url, pending_asset_id;
-  bool ready = false, is_portrait = false;
+  std::string pending_asset_id;
+  bool ready = false;
 };
 
 struct DisplayMeta : PhotoMeta {
@@ -492,7 +502,10 @@ inline void fill_slot_from_immich_meta(const ImmichAssetMeta &tmp,
   meta->day = tmp.day;
   meta->zoom = tmp.zoom;
   meta->datetime = tmp.datetime;
-  meta->companion_url = "";
+  meta->source_id = "";
+  meta->from_memories = false;
+  meta->companion = CompanionMeta{};
+  meta->no_companion = false;
   meta->pending_asset_id = tmp.asset_id;
   meta->is_portrait = tmp.is_portrait;
 }

@@ -48,6 +48,12 @@ Base metadata for a single photo.
 | `person` | `std::string` | First person name from Immich people. |
 | `year`, `month`, `day` | `int` | Photo date parts when known. |
 | `zoom` | `uint16_t` | Display zoom (e.g. `ZOOM_IDENTITY` = no zoom). |
+| `is_portrait` | `bool` | Whether the image is portrait orientation. |
+| `datetime` | `std::string` | Raw local date/time from the asset; the companion search starts from its day. |
+| `source_id` | `std::string` | Album or person ID the photo was fetched from (empty for other sources). |
+| `from_memories` | `bool` | Whether the photo came from the Memories source. |
+| `companion` | `CompanionMeta` | The second photo of a portrait pair: asset ID, URL, date and location. |
+| `no_companion` | `bool` | Every companion search step ran and found nothing, so the photo is shown alone. |
 
 ### `SlotMeta` (espframe_helpers.h)
 
@@ -55,11 +61,8 @@ Extends `PhotoMeta` for a preload slot (one of three buffers).
 
 | Additional field | Type | Meaning |
 |-------------------|------|--------|
-| `datetime` | `std::string` | Raw local date/time from asset (e.g. for “on this day”). |
-| `companion_url` | `std::string` | URL for portrait companion image when pairing. |
 | `pending_asset_id` | `std::string` | Asset ID currently being loaded. |
 | `ready` | `bool` | Whether the slot has a loaded image ready to show. |
-| `is_portrait` | `bool` | Whether the image is portrait orientation. |
 
 ### `DisplayMeta` (espframe_helpers.h)
 
@@ -104,7 +107,7 @@ request state.
 
 #### `copy_slot_to_display(const SlotMeta &slot, DisplayMeta &disp)`
 
-Copies the `PhotoMeta` part of `slot` into `disp`. Slot-only fields (`datetime`, `companion_url`, etc.) are not copied.
+Copies the `PhotoMeta` part of `slot` into `disp`. Slot-only fields (`pending_asset_id`, `ready`) are not copied.
 
 **Use when:** Moving from a preload slot to “current display” state.
 
@@ -243,7 +246,7 @@ std::string body_memories = build_immich_search_body(1, true, "All", "", "", "",
 
 #### `resolve_immich_date_filter(...)`
 
-Converts the configured fixed or relative date filter into normalized `YYYY-MM-DD` bounds. `build_immich_date_filter_extra(range)` turns those bounds into Immich `takenAfter` / `takenBefore` JSON fields, while `build_immich_companion_date_filter_extra(day, range)` clips portrait companion searches to the target day.
+Converts the configured fixed or relative date filter into normalized `YYYY-MM-DD` bounds. `build_immich_date_filter_extra(range)` turns those bounds into Immich `takenAfter` / `takenBefore` JSON fields, while `next_immich_companion_step(step, day, range, memories, extra)` picks the dates for each step of a portrait companion search: same day, nearby days, then any date, all clipped to the filter.
 
 **Use when:** Building Immich search request bodies that must honor the same date-filter rules.
 
