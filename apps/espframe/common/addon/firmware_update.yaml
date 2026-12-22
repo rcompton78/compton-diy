@@ -378,8 +378,10 @@ interval:
     startup_delay: 2min
     then:
       - lambda: |-
-          if (!id(auto_update_switch).state) return;
-          if (id(firmware_source_url).empty()) return;
+          if (!id(auto_update_switch).state || id(firmware_source_url).empty()) {
+            id(scheduled_check_pending) = false;
+            return;
+          }
           int counter = id(update_check_counter);
           std::string freq = id(update_frequency_select).current_option();
           int threshold = 24;
@@ -387,12 +389,12 @@ interval:
           else if (freq == "Weekly") threshold = 168;
           else if (freq == "Monthly") threshold = 720;
           if (counter % threshold == 0) {
-            if (id(scheduled_check_pending)) {
-              ESP_LOGW("firmware", "Last scheduled update check failed; retrying");
-            }
             if (!wifi::global_wifi_component->is_connected()) {
               ESP_LOGW("firmware", "Update check due but Wi-Fi is down; retrying in 1 h");
               return;
+            }
+            if (id(scheduled_check_pending)) {
+              ESP_LOGW("firmware", "Last scheduled update check failed; retrying");
             }
             ESP_LOGI("firmware", "Scheduled update check (%s)", freq.c_str());
             id(scheduled_check_pending) = true;
@@ -400,6 +402,9 @@ interval:
             id(firmware_update).update();
             return;
           }
+          // Not due (e.g. the frequency changed after a failed check): nothing
+          // is waiting to succeed, so a later manual check mustn't move the schedule.
+          id(scheduled_check_pending) = false;
           id(update_check_counter) = counter + 1;
 
 # -----------------------------------------------------------------------------
