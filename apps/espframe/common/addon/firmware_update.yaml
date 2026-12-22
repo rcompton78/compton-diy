@@ -349,8 +349,13 @@ select:
 # -----------------------------------------------------------------------------
 # Periodic update check (hourly / daily / weekly / monthly when auto-update on)
 # -----------------------------------------------------------------------------
+# The first tick waits startup_delay: without it ESPHome runs it within ~5 s
+# of boot, before Wi-Fi is up, and the check due at boot was lost until the
+# next one (24 h later on Daily, COM-914). A due check that finds no network
+# leaves the counter alone, so the next hourly tick retries it.
 interval:
   - interval: 1h
+    startup_delay: 2min
     then:
       - lambda: |-
           if (!id(auto_update_switch).state) return;
@@ -362,6 +367,11 @@ interval:
           else if (freq == "Weekly") threshold = 168;
           else if (freq == "Monthly") threshold = 720;
           if (counter % threshold == 0) {
+            if (!wifi::global_wifi_component->is_connected()) {
+              ESP_LOGW("firmware", "Update check due but Wi-Fi is down; retrying in 1 h");
+              return;
+            }
+            ESP_LOGI("firmware", "Scheduled update check (%s)", freq.c_str());
             id(firmware_refresh_source).execute();
             id(firmware_update).update();
           }
