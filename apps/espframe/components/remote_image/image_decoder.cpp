@@ -16,7 +16,12 @@ bool ImageDecoder::set_size(int width, int height) {
     ESP_LOGE(TAG, "Invalid image dimensions: %dx%d", width, height);
     return false;
   }
-  bool success = this->image_->resize_(width, height) > 0;
+  // On failure the caller returns a decode error and OnlineImage::loop() ends
+  // the connection; nothing here may touch the (still live) decoder's scale
+  // state against a buffer that wasn't allocated.
+  if (this->image_->resize_(width, height) == 0)
+    return false;
+  bool success = true;
 
   int buf_w = this->image_->buffer_width_;
   int buf_h = this->image_->buffer_height_;
@@ -177,6 +182,69 @@ void ImageDecoder::draw_rgb888_scaled(int src_y, int src_w, const uint8_t *rgb88
     }
   }
 }
+
+#ifdef REMOTE_IMAGE_HW_JPEG
+void ImageDecoder::scaled_dst_rows(int *begin, int *end) const {
+  *begin = std::max(0, this->y_offset_);
+  *end = std::min(this->y_offset_ + this->scaled_height_, this->image_->buffer_height_);
+  if (*end < *begin)
+    *end = *begin;
+}
+
+// The firmware builds with -Os; this loop runs for every displayed pixel of
+// every hardware-decoded photo, so let the compiler unroll and schedule it.
+static inline void put_rgb565(uint8_t *dst, uint16_t rgb565, bool big_endian) {
+  if (big_endian) {
+    dst[0] = rgb565 >> 8;
+    dst[1] = rgb565 & 0xFF;
+  } else {
+    dst[0] = rgb565 & 0xFF;
+    dst[1] = rgb565 >> 8;
+  }
+}
+
+__attribute__((optimize("O2"))) void ImageDecoder::draw_yuv444_rows(const uint8_t *yuv, int stride, int src_w,
+                                                                    int src_h, int dst_y_begin, int dst_y_end,
+                                                                    bool big_endian) {
+  int dst_x_start = std::max(0, this->x_offset_);
+  int dst_x_end = std::min(this->x_offset_ + this->scaled_width_, this->image_->buffer_width_);
+  if (dst_x_end <= dst_x_start)
+    return;
+  double inv_y = (this->y_scale_ > 0) ? 1.0 / this->y_scale_ : 1.0;
+  // src_x_lut_ is indexed from the scaled image's left edge (x_offset_).
+  const int *lut = this->src_x_lut_.data() + (dst_x_start - this->x_offset_);
+  int count = dst_x_end - dst_x_start;
+  // At half size or less, libjpeg decodes at a reduced IDCT scale, which
+  // averages; plain nearest-neighbour from full size would drop most rows and
+  // columns and alias. Average each 2x2 block instead so both paths look alike.
+  bool box = this->x_scale_ <= 0.5 && this->y_scale_ <= 0.5;
+  size_t row_bytes = static_cast<size_t>(stride) * 3;
+  for (int dst_y = dst_y_begin; dst_y < dst_y_end; dst_y++) {
+    // Same nearest-neighbour mapping as src_x_lut_, for rows. Mapping each
+    // destination row back to a source row also covers upscaling, so no
+    // fill_row_gap() pass is needed.
+    int src_y = std::min(static_cast<int>((dst_y - this->y_offset_) * inv_y), src_h - 1);
+    const uint8_t *src_row = yuv + static_cast<size_t>(src_y) * row_bytes;
+    uint8_t *dst = this->image_->buffer_ + this->image_->get_position_(dst_x_start, dst_y);
+    if (box) {
+      const uint8_t *next_row = src_y + 1 < src_h ? src_row + row_bytes : src_row;
+      for (int i = 0; i < count; i++) {
+        int x = lut[i];
+        int x1 = x + 1 < src_w ? x + 1 : x;
+        put_rgb565(dst,
+                   hw_yuv444_box2_to_rgb565(src_row + x * 3, src_row + x1 * 3, next_row + x * 3, next_row + x1 * 3),
+                   big_endian);
+        dst += 2;
+      }
+    } else {
+      for (int i = 0; i < count; i++) {
+        put_rgb565(dst, hw_yuv444_px_to_rgb565(src_row + lut[i] * 3), big_endian);
+        dst += 2;
+      }
+    }
+  }
+}
+#endif
 
 void ImageDecoder::fill_row_gap(int gap_start, int gap_end, int src_row_y) {
   int buf_h = this->image_->buffer_height_;

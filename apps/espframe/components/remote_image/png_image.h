@@ -27,11 +27,14 @@ class PngDecoder : public ImageDecoder {
 
   void increment_pixels_decoded(uint32_t count) { this->pixels_decoded_ += count; }
   uint32_t get_pixels_decoded() const { return this->pixels_decoded_; }
+  void set_size_failed() { this->size_failed_ = true; }
+  bool size_failed() const { return this->size_failed_; }
 
  protected:
   RAMAllocator<pngle_t> allocator_;
   pngle_t *pngle_{nullptr};
   uint32_t pixels_decoded_{0};
+  bool size_failed_{false};
 };
 
 }  // namespace remote_image

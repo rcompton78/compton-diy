@@ -24,7 +24,8 @@ namespace remote_image {
  */
 static void init_callback(pngle_t *pngle, uint32_t w, uint32_t h) {
   PngDecoder *decoder = (PngDecoder *) pngle_get_user_data(pngle);
-  decoder->set_size(w, h);
+  if (!decoder->set_size(w, h))
+    decoder->set_size_failed();
 }
 
 /**
@@ -40,6 +41,8 @@ static void init_callback(pngle_t *pngle, uint32_t w, uint32_t h) {
  */
 static void draw_callback(pngle_t *pngle, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t rgba[4]) {
   PngDecoder *decoder = (PngDecoder *) pngle_get_user_data(pngle);
+  if (decoder->size_failed())
+    return;
   Color color(rgba[0], rgba[1], rgba[2], rgba[3]);
   decoder->draw(x, y, w, h, color);
 
@@ -94,6 +97,11 @@ int HOT PngDecoder::decode(uint8_t *buffer, size_t size) {
     return 0;
   }
   auto fed = pngle_feed(this->pngle_, buffer, size);
+  if (this->size_failed_) {
+    // set_size() couldn't allocate the image buffer; loop() ends the
+    // connection on this error.
+    return DECODE_ERROR_OUT_OF_MEMORY;
+  }
   if (fed < 0) {
     ESP_LOGE(TAG, "Error decoding image: %s", pngle_error(this->pngle_));
   } else {
