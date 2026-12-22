@@ -46,6 +46,8 @@ While an update downloads, the slideshow stops fetching photos so the download h
 
 **Check for Update** only checks for updates; it does not install. To install, use the **Install** button that appears when a stable update is available, or turn on **Auto Update** so the device installs at the selected frequency.
 
+With **Auto Update** on, the first check runs about two minutes after the frame starts, once Wi-Fi is up, and then at the selected frequency. If Wi-Fi is down when a check is due, the frame tries again an hour later instead of waiting for the next scheduled check.
+
 
 ## ESP32-C6 Wi-Fi Coprocessor Updates
 
