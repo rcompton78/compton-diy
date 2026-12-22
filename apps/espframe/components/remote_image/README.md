@@ -8,7 +8,7 @@ ESPHome component that downloads images from HTTP/HTTPS URLs and decodes them fo
   - **display** component
   - **http_request** component
 - Supported frameworks: ESP32 (Arduino/IDF), RP2040, host. ESP8266 is not supported.
-- For **JPEG**: the build uses the bundled `libjpeg-turbo-esp32` (no extra config).
+- For **JPEG**: the build uses the bundled `libjpeg-turbo-esp32` (no extra config). On the ESP32-P4, baseline JPEGs are decoded by the chip's JPEG engine instead (see [Hardware JPEG decoding](#hardware-jpeg-decoding-esp32-p4)).
 - For **PNG**: the component depends on the `pngle` library (v1.1.0).
 - For **WebP**: the build uses the bundled `libwebp-esp32` (decode-only, v1.6.0).
 
@@ -21,7 +21,9 @@ ESPHome component that downloads images from HTTP/HTTPS URLs and decodes them fo
 | `remote_image.cpp` | Download loop, HTTP handling, decoder lifecycle, buffer and pixel drawing. |
 | `image_decoder.h` | `ImageDecoder` base class and `DownloadBuffer` for streaming decode. |
 | `image_decoder.cpp` | Scaling/positioning, `draw`, `draw_rgb565_block`, `draw_rgb888_scaled`, `fill_row_gap`, buffer logic. |
-| `jpeg_image.h` / `jpeg_image.cpp` | JPEG decoder (when `USE_REMOTE_IMAGE_JPEG_SUPPORT` is set). |
+| `jpeg_image.h` / `jpeg_image.cpp` | JPEG decoder (when `USE_REMOTE_IMAGE_JPEG_SUPPORT` is set). Tries the hardware engine first on the ESP32-P4, then libjpeg. |
+| `jpeg_hw_decoder.h` / `jpeg_hw_decoder.cpp` | ESP32-P4 hardware JPEG engine and its shared output buffer (`REMOTE_IMAGE_HW_JPEG`, defined only where `SOC_JPEG_DECODE_SUPPORTED`). |
+| `jpeg_hw_helpers.h` | Pure helpers for the hardware path: header probe, MCU padding, full-range YCbCr to RGB565. Host-tested in `tests/espframe_helper_tests.cpp`. |
 | `png_image.h` / `png_image.cpp` | PNG decoder (when `USE_REMOTE_IMAGE_PNG_SUPPORT` is set). |
 | `bmp_image.h` / `bmp_image.cpp` | BMP decoder (when `USE_REMOTE_IMAGE_BMP_SUPPORT` is set). |
 | `webp_image.h` / `webp_image.cpp` | WebP decoder (when `USE_REMOTE_IMAGE_WEBP_SUPPORT` is set). |
@@ -212,6 +214,8 @@ Abstract base for format-specific decoders. Used internally; implement a subclas
 | `draw_rgb565_block(x, y, w, h, const uint8_t *data)` | Write a block of RGB565 pixels (with optional scaling). |
 | `draw_rgb888_scaled(src_y, src_w, const uint8_t *rgb888, bool big_endian)` | Convert and write one scanline of RGB888 with horizontal scaling. |
 | `fill_row_gap(gap_start, gap_end, src_row_y)` | Copy row `src_row_y` into destination rows [gap_start, gap_end) (for upscaling). |
+| `scaled_dst_rows(int *begin, int *end) const` | ESP32-P4 only: destination rows the scaled image covers. |
+| `draw_yuv444_rows(yuv, stride, src_h, dst_y_begin, dst_y_end, big_endian)` | ESP32-P4 only: convert and scale rows of a hardware-decoded YUV444 frame into the RGB565 buffer. |
 | `is_finished() const` | True when all `download_size` bytes have been decoded. |
 
 ---
@@ -234,6 +238,25 @@ Ring-style buffer for incoming HTTP data. Used by `OnlineImage` and decoders.
 | `shrink(size_t max_size)` | Shrink buffer to at most `max_size`. |
 
 ---
+
+## Hardware JPEG decoding (ESP32-P4)
+
+The ESP32-P4 has a JPEG decoder built in, and `JpegDecoder` uses it for every JPEG it can take (COM-900). Based on Mike Henders's write-up and measurements of this path on the Guition JC8012P4A1: a 2160x1440 Immich preview went from about 9.3 s in libjpeg to about 55 ms of hardware decode plus 140-240 ms of colour conversion and scaling, and the lowest free internal heap went from 640 bytes to about 39 KB.
+
+1. `hw_jpeg_probe()` walks the header. Only baseline (SOF0), 8-bit, 3-component files with luma sampling 1x1, 2x1 or 2x2 and chroma 1x1, a single interleaved scan using Huffman table 0 for luma and table 1 for both chroma channels, at most 8192 px a side and 24 MB of YUV444, go to the hardware (the bounds keep the 32-bit size arithmetic from wrapping). Progressive, extended (SOF1), greyscale, CMYK and the rest use libjpeg; the timing line says why.
+2. `jpeg_decoder_process()` decodes the whole file to full-size **YUV444**. It blocks the main loop for the decode (~55 ms) and yields the CPU while the DMA runs, so it needs no task of its own.
+3. `draw_yuv444_rows()` converts only the pixels the destination uses, with the same fit/fill scale, offsets and `src_x_lut_` as the other decoders, 25 ms of rows per loop, so taps aren't held up for the whole conversion.
+4. If the probe, the buffer, the decode or the output size check fails, the same photo goes to libjpeg, with a warning for anything but the probe.
+
+Things that look wrong but aren't:
+
+- **Huffman tables are checked, not just the frame type.** The engine has two DC and two AC table slots, and the ESP-IDF 5.5.4 driver never programs the scan's table selectors: luma always decodes with table 0, both chroma channels with table 1. A file that picks its tables differently would come out in the wrong colours rather than fail, so the probe rejects it. Immich v3's previews (checked on Immich v3.0.2, with progressive previews off) are mostly SOF1 with a third table for Cr, so on that server only about a quarter of previews take the hardware path; the rest decode in software as before. Measured on both chip revisions of this frame (pre-v3 v1.3 and v3.2) with 1440x1920 previews: hardware decode 49-55 ms and 230-300 ms in total (the first after boot ~200 ms decode, ~540 ms total), against 560-740 ms in software at 1/2 scale; 1920x1440 landscapes take 1.07-1.18 s in software at 1/1 scale.
+
+- **Colours are converted on the CPU.** The engine's own YUV->RGB uses the limited-range BT.601/709 matrix, but JPEG is full range, so its RGB output is washed out. `jfif_ycc_to_rgb565()` uses libjpeg's JFIF coefficients. The YUV444 bytes are **Cr, Cb, Y** per pixel, which isn't documented.
+- **Row stride is the width rounded up to 8 x the luma horizontal sampling factor** (8 for 4:4:4), not 16. The decoder's reported `out_size` is checked against that, and a mismatch falls back.
+- **One output buffer, kept for good.** ~9.5 MB of PSRAM, allocated the first time and shared by every `remote_image`; allocating it per photo failed now and then from fragmentation. It grows (new one first, then the old one freed) only for a photo that needs more. A decoder holds it from the hardware decode to its last converted row, and another `remote_image` waits meanwhile.
+
+Each JPEG logs its time at info level (`Decoded 2160x1440 JPEG in hardware: decode 55 ms, total 230 ms`, or `... in software (1/2 scale, not baseline): 650 ms`, the reason it didn't use the hardware). espframe's devices log `remote_image` at `WARN`, so raise it to see them. The ESP32-S3 boards have no JPEG hardware and compile none of this.
 
 ## How to use in a display pipeline
 

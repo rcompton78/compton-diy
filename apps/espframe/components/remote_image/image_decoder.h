@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include "esphome/core/color.h"
+#include "jpeg_hw_decoder.h"
 
 namespace esphome {
 namespace remote_image {
@@ -99,6 +100,28 @@ class ImageDecoder {
    * @param big_endian Whether to store RGB565 in big-endian byte order.
    */
   void draw_rgb888_scaled(int src_y, int src_w, const uint8_t *rgb888, bool big_endian);
+
+#ifdef REMOTE_IMAGE_HW_JPEG
+  /**
+   * @brief Destination rows [begin, end) that the scaled source image covers,
+   * clipped to the image buffer. Rows outside stay as set_size() left them.
+   */
+  void scaled_dst_rows(int *begin, int *end) const;
+
+  /**
+   * @brief Convert a full-size YUV444 frame from the hardware JPEG decoder
+   * (Cr, Cb, Y per pixel) to RGB565 for destination rows [dst_y_begin,
+   * dst_y_end), sampling only the source pixels those rows use. Uses the
+   * fit/fill scale and offsets from set_size() and src_x_lut_, so it can be
+   * called in chunks of rows.
+   *
+   * @param yuv The decoder's output buffer.
+   * @param stride Source row stride in pixels (the MCU-padded width).
+   * @param src_h Source image height in pixels (unpadded).
+   */
+  void draw_yuv444_rows(const uint8_t *yuv, int stride, int src_h, int dst_y_begin, int dst_y_end,
+                        bool big_endian);
+#endif
 
   bool is_finished() const { return this->decoded_bytes_ == this->download_size_; }
 
