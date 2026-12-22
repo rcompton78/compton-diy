@@ -100,7 +100,7 @@ bool JpegDecoder::convert_hw_rows_() {
   uint32_t t0 = millis();
   while (this->hw_row_ < this->hw_row_end_) {
     int end = std::min(this->hw_row_ + ROWS_PER_STEP, this->hw_row_end_);
-    this->draw_yuv444_rows(this->hw_frame_, this->hw_stride_, this->hw_src_h_, this->hw_row_, end,
+    this->draw_yuv444_rows(this->hw_frame_, this->hw_stride_, this->hw_src_w_, this->hw_src_h_, this->hw_row_, end,
                            this->big_endian_);
     this->hw_row_ = end;
     if (millis() - t0 >= HW_CONVERT_BUDGET_MS)
@@ -298,9 +298,16 @@ int HOT JpegDecoder::decode(uint8_t *buffer, size_t size) {
 
   if (this->cinfo_->output_scanline >= this->cinfo_->output_height) {
     jpeg_finish_decompress(this->cinfo_);
+#ifdef REMOTE_IMAGE_HW_JPEG
     ESP_LOGI(TAG, "Decoded %dx%d JPEG in software (1/%d scale, %s): %" PRIu32 " ms",
              static_cast<int>(this->cinfo_->image_width), static_cast<int>(this->cinfo_->image_height),
              this->idct_denom_, this->sw_reason_, millis() - this->start_ms_);
+#else
+    // Boards without JPEG hardware keep their old INFO output.
+    ESP_LOGD(TAG, "Decoded %dx%d JPEG in software (1/%d scale): %" PRIu32 " ms",
+             static_cast<int>(this->cinfo_->image_width), static_cast<int>(this->cinfo_->image_height),
+             this->idct_denom_, millis() - this->start_ms_);
+#endif
     return this->finish_(size);
   }
 

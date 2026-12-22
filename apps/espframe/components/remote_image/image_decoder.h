@@ -113,13 +113,15 @@ class ImageDecoder {
    * (Cr, Cb, Y per pixel) to RGB565 for destination rows [dst_y_begin,
    * dst_y_end), sampling only the source pixels those rows use. Uses the
    * fit/fill scale and offsets from set_size() and src_x_lut_, so it can be
-   * called in chunks of rows.
+   * called in chunks of rows. At half size or less it averages each 2x2
+   * source block, as libjpeg's reduced-scale decode would.
    *
    * @param yuv The decoder's output buffer.
    * @param stride Source row stride in pixels (the MCU-padded width).
+   * @param src_w Source image width in pixels (unpadded).
    * @param src_h Source image height in pixels (unpadded).
    */
-  void draw_yuv444_rows(const uint8_t *yuv, int stride, int src_h, int dst_y_begin, int dst_y_end,
+  void draw_yuv444_rows(const uint8_t *yuv, int stride, int src_w, int src_h, int dst_y_begin, int dst_y_end,
                         bool big_endian);
 #endif
 

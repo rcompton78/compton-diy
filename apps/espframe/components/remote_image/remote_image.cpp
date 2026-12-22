@@ -74,7 +74,7 @@ void OnlineImage::draw(int x, int y, display::Display *display, Color color_on, 
   }
 }
 
-void OnlineImage::release() {
+void OnlineImage::free_buffer_() {
   if (this->buffer_) {
     ESP_LOGV(TAG, "Deallocating old buffer");
     this->allocator_.deallocate(this->buffer_, this->get_buffer_size_());
@@ -89,6 +89,12 @@ void OnlineImage::release() {
 #endif
     this->last_modified_ = "";
     this->etag_ = "";
+  }
+}
+
+void OnlineImage::release() {
+  if (this->buffer_) {
+    this->free_buffer_();
     this->end_connection_();
   }
 }
@@ -119,7 +125,10 @@ size_t OnlineImage::resize_(int width_in, int height_in) {
     width = width_in;
     height = height_in;
     if (this->width_ != width || this->height_ != height) {
-      this->release();
+      // Free only the pixel buffer: release() would also end the connection,
+      // deleting the decoder that is calling us (resize_() runs inside
+      // ImageDecoder::set_size(), inside decode()).
+      this->free_buffer_();
     }
   } else {
     // Fixed dimensions: always use full target size for the buffer so
@@ -149,7 +158,9 @@ size_t OnlineImage::resize_(int width_in, int height_in) {
   if (this->buffer_ == nullptr) {
     ESP_LOGE(TAG, "allocation of %zu bytes failed. Biggest block in heap: %zu Bytes", new_size,
              this->allocator_.get_max_free_block_size());
-    this->end_connection_();
+    // Don't end the connection here: this runs inside the decoder's decode(),
+    // so deleting the decoder would leave it running on freed memory. The
+    // decoder returns an error and loop() ends the connection.
     return 0;
   }
   this->buffer_width_ = width;

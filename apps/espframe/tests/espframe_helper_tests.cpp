@@ -1425,21 +1425,53 @@ static void test_esp32p4_revision_label() {
   assert(std::string(esp32p4_revision_label(302)) == "v3");
 }
 
-// Minimal JPEG header: SOI, optional extra segment, SOFn, SOS.
+// One DQT segment holding 8-bit tables with these ids, in this order.
+static std::vector<uint8_t> jpeg_dqt(std::vector<uint8_t> ids) {
+  uint16_t len = static_cast<uint16_t>(2 + 65 * ids.size());
+  std::vector<uint8_t> d = {0xFF, 0xDB, static_cast<uint8_t>(len >> 8), static_cast<uint8_t>(len & 0xFF)};
+  for (uint8_t id : ids) {
+    d.push_back(id);
+    d.insert(d.end(), 64, 1);
+  }
+  return d;
+}
+
+// One DHT segment with one table: class tc, id th, `codes` codes of length 1..
+static std::vector<uint8_t> jpeg_dht(int tc, int th, int codes) {
+  std::vector<uint8_t> body = {static_cast<uint8_t>(tc << 4 | th)};
+  std::vector<uint8_t> counts(16, 0);
+  for (int left = codes, i = 0; left > 0; i = (i + 1) % 16) {
+    int n = left > 255 - counts[i] ? 255 - counts[i] : left;
+    if (n == 0)
+      continue;
+    counts[i] = static_cast<uint8_t>(counts[i] + n);
+    left -= n;
+  }
+  body.insert(body.end(), counts.begin(), counts.end());
+  body.insert(body.end(), codes, 0);
+  uint16_t len = static_cast<uint16_t>(2 + body.size());
+  std::vector<uint8_t> d = {0xFF, 0xC4, static_cast<uint8_t>(len >> 8), static_cast<uint8_t>(len & 0xFF)};
+  d.insert(d.end(), body.begin(), body.end());
+  return d;
+}
+
+// Minimal JPEG header: SOI, APP0, `tables` (default: DQT 0 and 1), SOFn, SOS.
+// Luma uses quantisation table 0 and both chroma channels table 1.
 static std::vector<uint8_t> jpeg_header(uint8_t sof, int w, int h, int ncomp, uint8_t luma_sampling,
                                         uint8_t chroma_sampling = 0x11, int precision = 8,
-                                        std::vector<uint8_t> scan_tables = {0x00, 0x11, 0x11}) {
+                                        std::vector<uint8_t> scan_tables = {0x00, 0x11, 0x11},
+                                        std::vector<uint8_t> tables = jpeg_dqt({0, 1})) {
   std::vector<uint8_t> d = {0xFF, 0xD8};
   // APP0 (JFIF) segment the probe has to skip.
   d.insert(d.end(), {0xFF, 0xE0, 0x00, 0x07, 'J', 'F', 'I', 'F', 0x00});
-  // DQT-ish filler segment.
-  d.insert(d.end(), {0xFF, 0xDB, 0x00, 0x04, 0x00, 0x01});
+  d.insert(d.end(), tables.begin(), tables.end());
   uint16_t len = static_cast<uint16_t>(8 + 3 * ncomp);
   d.insert(d.end(), {0xFF, sof, static_cast<uint8_t>(len >> 8), static_cast<uint8_t>(len & 0xFF),
                      static_cast<uint8_t>(precision), static_cast<uint8_t>(h >> 8), static_cast<uint8_t>(h & 0xFF),
                      static_cast<uint8_t>(w >> 8), static_cast<uint8_t>(w & 0xFF), static_cast<uint8_t>(ncomp)});
   for (int c = 0; c < ncomp; c++) {
-    d.insert(d.end(), {static_cast<uint8_t>(c + 1), c == 0 ? luma_sampling : chroma_sampling, 0x00});
+    d.insert(d.end(), {static_cast<uint8_t>(c + 1), c == 0 ? luma_sampling : chroma_sampling,
+                       static_cast<uint8_t>(c == 0 ? 0 : 1)});
   }
   // SOS: one interleaved scan over every component, with its Huffman tables.
   uint16_t sos_len = static_cast<uint16_t>(6 + 2 * ncomp);
@@ -1452,6 +1484,13 @@ static std::vector<uint8_t> jpeg_header(uint8_t sof, int w, int h, int ncomp, ui
   return d;
 }
 
+static std::vector<uint8_t> cat(std::initializer_list<std::vector<uint8_t>> parts) {
+  std::vector<uint8_t> d;
+  for (const auto &p : parts)
+    d.insert(d.end(), p.begin(), p.end());
+  return d;
+}
+
 static void test_hw_jpeg_helpers() {
   using namespace esphome::remote_image;
   HwJpegInfo info;
@@ -1460,7 +1499,7 @@ static void test_hw_jpeg_helpers() {
   assert(hw_jpeg_probe(baseline444.data(), baseline444.size(), &info) == HwJpegProbe::OK);
   assert(info.width == 2160 && info.height == 1440 && info.luma_h == 1 && info.luma_v == 1);
 
-  auto baseline420 = jpeg_header(0xC0, 1921, 1081, 3, 0x22);
+  auto baseline420 = jpeg_header(0xC0, 1921, 1080, 3, 0x22);
   assert(hw_jpeg_probe(baseline420.data(), baseline420.size(), &info) == HwJpegProbe::OK);
   assert(info.luma_h == 2 && info.luma_v == 2);
   auto baseline422 = jpeg_header(0xC0, 100, 100, 3, 0x21);
@@ -1507,6 +1546,83 @@ static void test_hw_jpeg_helpers() {
   auto photo_4k = jpeg_header(0xC0, 3840, 2160, 3, 0x22);
   assert(hw_jpeg_probe(photo_4k.data(), photo_4k.size(), &info) == HwJpegProbe::OK);
 
+  // The driver rejects a width x height that isn't a multiple of 8.
+  auto odd_area = jpeg_header(0xC0, 1921, 1081, 3, 0x22);
+  assert(hw_jpeg_probe(odd_area.data(), odd_area.size(), &info) == HwJpegProbe::UNSUPPORTED_LAYOUT);
+
+  // Tables: the probe is the only guard in front of the driver's parser,
+  // which indexes fixed arrays with the table ids and counts it reads.
+  auto all_dht = cat({jpeg_dqt({0, 1}), jpeg_dht(0, 0, 12), jpeg_dht(0, 1, 12), jpeg_dht(1, 0, 162),
+                      jpeg_dht(1, 1, 162)});
+  auto with_dht = jpeg_header(0xC0, 1440, 1920, 3, 0x11, 0x11, 8, {0x00, 0x11, 0x11}, all_dht);
+  assert(hw_jpeg_probe(with_dht.data(), with_dht.size(), &info) == HwJpegProbe::OK);
+  auto split_dqt = jpeg_header(0xC0, 1440, 1920, 3, 0x11, 0x11, 8, {0x00, 0x11, 0x11},
+                               cat({jpeg_dqt({0}), jpeg_dqt({1})}));
+  assert(hw_jpeg_probe(split_dqt.data(), split_dqt.size(), &info) == HwJpegProbe::OK);
+  const std::vector<std::vector<uint8_t>> bad_tables = {
+      jpeg_dqt({0}),                                        // chroma's table 1 never defined
+      jpeg_dqt({0, 2}),                                     // driver loads by position, so 2 is never loaded
+      jpeg_dqt({1, 0}),                                     // out of order
+      jpeg_dqt({0, 1, 0}),                                  // redefinition counts as a 3rd table
+      jpeg_dqt({0, 1, 2, 3, 4}),                            // driver has 4 slots
+      jpeg_dqt({0x10, 0x11}),                               // 16-bit tables
+      jpeg_dqt({0x0F, 0x01}),                               // id 15
+      {},                                                   // no DQT at all
+      cat({jpeg_dqt({0, 1}), jpeg_dht(2, 0, 10)}),         // class 2
+      cat({jpeg_dqt({0, 1}), jpeg_dht(0, 2, 10)}),         // id 2
+      cat({jpeg_dqt({0, 1}), jpeg_dht(0, 0, 13)}),         // too many DC codes
+      cat({jpeg_dqt({0, 1}), jpeg_dht(1, 0, 163)}),        // too many AC codes
+      cat({jpeg_dqt({0, 1}), jpeg_dht(0, 0, 12), jpeg_dht(1, 0, 162)}),  // slots 1 left stale
+  };
+  for (const auto &tables : bad_tables) {
+    auto f = jpeg_header(0xC0, 1440, 1920, 3, 0x11, 0x11, 8, {0x00, 0x11, 0x11}, tables);
+    assert(hw_jpeg_probe(f.data(), f.size(), &info) == HwJpegProbe::BAD_TABLES);
+  }
+  // A DHT whose counts run past its own segment.
+  auto short_dht = jpeg_dht(1, 0, 100);
+  short_dht[3] = static_cast<uint8_t>(short_dht[3] - 50);  // segment length says 50 bytes fewer
+  short_dht.resize(short_dht.size() - 50);
+  auto f_short = jpeg_header(0xC0, 1440, 1920, 3, 0x11, 0x11, 8, {0x00, 0x11, 0x11},
+                             cat({jpeg_dqt({0, 1}), short_dht}));
+  assert(hw_jpeg_probe(f_short.data(), f_short.size(), &info) == HwJpegProbe::BAD_TABLES);
+
+  // Markers the driver's parser doesn't know (it would read their bodies as
+  // markers), fill bytes and standalone markers in the header.
+  const std::vector<std::vector<uint8_t>> bad_markers = {
+      {0xFF, 0xF0, 0x00, 0x04, 0xFF, 0xC0},  // JPG0 hiding a SOF0 marker
+      {0xFF, 0xCC, 0x00, 0x04, 0x00, 0x00},  // DAC
+      {0xFF, 0xDC, 0x00, 0x04, 0x00, 0x00},  // DNL
+      {0xFF, 0xFF},                          // fill byte
+      {0xFF, 0xD0},                          // RST0
+      {0xFF, 0x01},                          // TEM
+      {0x00},                                // garbage between markers
+      {0xFF, 0xDD, 0x00, 0x05, 0, 0, 0},     // DRI with the wrong length
+  };
+  for (const auto &m : bad_markers) {
+    auto f = jpeg_header(0xC0, 1440, 1920, 3, 0x11, 0x11, 8, {0x00, 0x11, 0x11}, cat({jpeg_dqt({0, 1}), m}));
+    assert(hw_jpeg_probe(f.data(), f.size(), &info) == HwJpegProbe::UNSUPPORTED_MARKER);
+  }
+  auto dri = jpeg_header(0xC0, 1440, 1920, 3, 0x11, 0x11, 8, {0x00, 0x11, 0x11},
+                         cat({jpeg_dqt({0, 1}), {0xFF, 0xDD, 0x00, 0x04, 0x00, 0x10}, {0xFF, 0xFE, 0x00, 0x03, 'x'}}));
+  assert(hw_jpeg_probe(dri.data(), dri.size(), &info) == HwJpegProbe::OK);
+
+  // Header order: a second SOF0, or a scan before any frame.
+  auto two_sof = jpeg_header(0xC0, 1440, 1920, 3, 0x11);
+  std::vector<uint8_t> sof_seg;
+  for (size_t i = 0; i + 1 < two_sof.size(); i++) {
+    if (two_sof[i] == 0xFF && two_sof[i + 1] == 0xC0) {
+      sof_seg.assign(two_sof.begin() + i, two_sof.begin() + i + 2 + 17);
+      two_sof.insert(two_sof.begin() + i, sof_seg.begin(), sof_seg.end());
+      break;
+    }
+  }
+  assert(sof_seg.size() == 19);
+  assert(hw_jpeg_probe(two_sof.data(), two_sof.size(), &info) == HwJpegProbe::UNSUPPORTED_LAYOUT);
+  std::vector<uint8_t> scan_first = {0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x0C, 3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 0x3F, 0};
+  assert(hw_jpeg_probe(scan_first.data(), scan_first.size(), &info) == HwJpegProbe::UNSUPPORTED_MARKER);
+  std::vector<uint8_t> eoi_first = {0xFF, 0xD8, 0xFF, 0xD9, 0x00, 0x00};
+  assert(hw_jpeg_probe(eoi_first.data(), eoi_first.size(), &info) == HwJpegProbe::TRUNCATED);
+
   // Not a JPEG, or cut off before the scan.
   const uint8_t png[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A};
   assert(hw_jpeg_probe(png, sizeof(png), &info) == HwJpegProbe::NOT_JPEG);
@@ -1533,6 +1649,17 @@ static void test_hw_jpeg_helpers() {
   assert(jfif_ycc_to_rgb565(76, 85, 255) == 0xF800);
   assert(jfif_ycc_to_rgb565(150, 44, 21) == 0x07E0);
   assert(jfif_ycc_to_rgb565(29, 255, 107) == 0x001F);
+  // The engine's YUV444 bytes are Cr, Cb, Y.
+  const uint8_t red_px[3] = {255, 85, 76};
+  assert(hw_yuv444_px_to_rgb565(red_px) == 0xF800);
+  const uint8_t blue_px[3] = {107, 255, 29};
+  assert(hw_yuv444_px_to_rgb565(blue_px) == 0x001F);
+  // 2x2 box average used when downscaling by half or more.
+  const uint8_t black_px[3] = {128, 128, 0};
+  const uint8_t white_px[3] = {128, 128, 255};
+  assert(hw_yuv444_box2_to_rgb565(black_px, white_px, black_px, white_px) ==
+         jfif_ycc_to_rgb565(128, 128, 128));
+  assert(hw_yuv444_box2_to_rgb565(red_px, red_px, red_px, red_px) == 0xF800);
   // Mid grey.
   assert(jfif_ycc_to_rgb565(128, 128, 128) == ((128 & 0xF8) << 8 | (128 & 0xFC) << 3 | (128 >> 3)));
 }
