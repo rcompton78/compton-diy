@@ -21,7 +21,7 @@ ESPHome component that downloads images from HTTP/HTTPS URLs and decodes them fo
 | `remote_image.cpp` | Download loop, HTTP handling, decoder lifecycle, buffer and pixel drawing. |
 | `image_decoder.h` | `ImageDecoder` base class and `DownloadBuffer` for streaming decode. |
 | `image_decoder.cpp` | Scaling/positioning, `draw`, `draw_rgb565_block`, `draw_rgb888_scaled`, `fill_row_gap`, buffer logic. |
-| `jpeg_image.h` / `jpeg_image.cpp` | JPEG decoder (when `USE_REMOTE_IMAGE_JPEG_SUPPORT` is set). Tries the hardware engine first on the ESP32-P4, then libjpeg. |
+| `jpeg_image.h` / `jpeg_image.cpp` | JPEG decoder (when `USE_REMOTE_IMAGE_JPEG_SUPPORT` is set). Tries the hardware engine first on the ESP32-P4, then libjpeg. The libjpeg path decodes once the whole file is downloaded, in chunks of at most 100 drawn rows or 50 ms per main-loop call (at least one row each), and its timing log line gives the chunk count and longest chunk. Each decoded row bumps `ImageDecoder::progress()`, which `OnlineImage` counts toward the download stall timeout. |
 | `jpeg_hw_decoder.h` / `jpeg_hw_decoder.cpp` | ESP32-P4 hardware JPEG engine and its shared output buffer (`REMOTE_IMAGE_HW_JPEG`, defined only where `SOC_JPEG_DECODE_SUPPORTED`). |
 | `jpeg_hw_helpers.h` | Pure helpers for the hardware path: header probe, MCU padding, full-range YCbCr to RGB565. Host-tested in `tests/espframe_helper_tests.cpp`. |
 | `png_image.h` / `png_image.cpp` | PNG decoder (when `USE_REMOTE_IMAGE_PNG_SUPPORT` is set). |

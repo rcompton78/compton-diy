@@ -381,6 +381,7 @@ void OnlineImage::loop() {
   // Decode phase: always attempt decode when data is buffered,
   // so chunked decoders get called every loop iteration.
   if (this->download_buffer_.unread() > 0) {
+    uint32_t progress_before = this->decoder_->progress();
     auto fed = this->decoder_->decode(this->download_buffer_.data(), this->download_buffer_.unread());
     if (fed < 0) {
       ESP_LOGE(TAG, "Error when decoding image.");
@@ -390,6 +391,8 @@ void OnlineImage::loop() {
     }
     if (fed > 0) {
       this->download_buffer_.read(fed);
+      made_progress = true;
+    } else if (this->decoder_->progress() != progress_before) {
       made_progress = true;
     }
   }
