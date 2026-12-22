@@ -559,7 +559,19 @@ script:
                 level: DEBUG
                 tag: immich
                 format: "Fetch deferred (image download active)"
-            - script.execute: delayed_prefetch_chain
+            # Before the first fetch (boot, or a slideshow restart such as
+            # firmware_update_recover_display's on the first boot after an
+            # OTA, while that boot's first photo is still downloading), nothing
+            # else retries: the prefetch chain waits for a displayed photo and the
+            # slideshow interval waits for immich_fetch_started. So retry the
+            # first fetch every 2 s until the download clears (COM-915).
+            - if:
+                condition:
+                  lambda: 'return !id(immich_fetch_started);'
+                then:
+                  - script.execute: immich_retry_config_ready
+                else:
+                  - script.execute: delayed_prefetch_chain
             - script.stop: immich_fetch_into_slot
       - lambda: 'mark_slot_fetch_in_flight(id(espframe_core).slideshow().state().target_slot, id(espframe_core).slideshow().state().slot_flags, millis());'
       - if:
