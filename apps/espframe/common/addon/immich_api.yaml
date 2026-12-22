@@ -559,10 +559,10 @@ script:
                 level: DEBUG
                 tag: immich
                 format: "Fetch deferred (image download active)"
-            # Before the first fetch (boot, or a reset such as
-            # immich_connection_config_changed after a failed firmware update
-            # while an aborted download is still winding down), nothing else
-            # retries: the prefetch chain waits for a displayed photo and the
+            # Before the first fetch (boot, or a slideshow restart such as
+            # firmware_update_recover_display's on the first boot after an
+            # OTA, while that boot's first photo is still downloading), nothing
+            # else retries: the prefetch chain waits for a displayed photo and the
             # slideshow interval waits for immich_fetch_started. So retry the
             # first fetch every 2 s until the download clears (COM-915).
             - if:
