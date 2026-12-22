@@ -5,6 +5,7 @@
 
 #include "esphome/components/display/display_buffer.h"
 #include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
@@ -247,6 +248,8 @@ int HOT JpegDecoder::decode(uint8_t *buffer, size_t size) {
                       this->x_offset_ != 0 || this->y_offset_ != 0);
     this->current_scanline_ = 0;
     this->prev_dst_y_ = -1;
+    this->chunks_ = 0;
+    this->longest_chunk_ms_ = 0;
     this->phase_ = DECOMPRESSING;
   }
 
@@ -259,8 +262,12 @@ int HOT JpegDecoder::decode(uint8_t *buffer, size_t size) {
   }
 
   int lines_this_chunk = 0;
+  const uint32_t chunk_start = millis();
+  bool decoded_any = false;
   while (this->cinfo_->output_scanline < this->cinfo_->output_height &&
-         lines_this_chunk < SCANLINES_PER_CHUNK) {
+         lines_this_chunk < SCANLINES_PER_CHUNK &&
+         !(decoded_any && millis() - chunk_start >= CHUNK_TIME_LIMIT_MS)) {
+    decoded_any = true;
     uint8_t *row_ptr = this->row_buffer_;
     jpeg_read_scanlines(this->cinfo_, &row_ptr, 1);
 
@@ -294,19 +301,25 @@ int HOT JpegDecoder::decode(uint8_t *buffer, size_t size) {
       }
     }
     this->current_scanline_++;
+    this->progress_++;
   }
+  this->chunks_++;
+  this->longest_chunk_ms_ = std::max(this->longest_chunk_ms_, millis() - chunk_start);
 
   if (this->cinfo_->output_scanline >= this->cinfo_->output_height) {
     jpeg_finish_decompress(this->cinfo_);
 #ifdef REMOTE_IMAGE_HW_JPEG
-    ESP_LOGI(TAG, "Decoded %dx%d JPEG in software (1/%d scale, %s): %" PRIu32 " ms",
+    ESP_LOGI(TAG, "Decoded %dx%d JPEG in software (1/%d scale, %s): %" PRIu32 " ms, %" PRIu32
+             " chunks (longest %" PRIu32 " ms)",
              static_cast<int>(this->cinfo_->image_width), static_cast<int>(this->cinfo_->image_height),
-             this->idct_denom_, this->sw_reason_, millis() - this->start_ms_);
+             this->idct_denom_, this->sw_reason_, millis() - this->start_ms_, this->chunks_,
+             this->longest_chunk_ms_);
 #else
     // Boards without JPEG hardware keep their old INFO output.
-    ESP_LOGD(TAG, "Decoded %dx%d JPEG in software (1/%d scale): %" PRIu32 " ms",
+    ESP_LOGD(TAG, "Decoded %dx%d JPEG in software (1/%d scale): %" PRIu32 " ms, %" PRIu32
+             " chunks (longest %" PRIu32 " ms)",
              static_cast<int>(this->cinfo_->image_width), static_cast<int>(this->cinfo_->image_height),
-             this->idct_denom_, millis() - this->start_ms_);
+             this->idct_denom_, millis() - this->start_ms_, this->chunks_, this->longest_chunk_ms_);
 #endif
     return this->finish_(size);
   }

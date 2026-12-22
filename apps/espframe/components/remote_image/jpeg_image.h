@@ -64,8 +64,16 @@ class JpegDecoder : public ImageDecoder {
   int idct_denom_ = 1;
   // Why the software decoder ran, for the timing log line.
   const char *sw_reason_ = "no JPEG hardware";
+  uint32_t chunks_ = 0;
+  uint32_t longest_chunk_ms_ = 0;
 
+  // Each decode() call stops after SCANLINES_PER_CHUNK drawn rows or
+  // CHUNK_TIME_LIMIT_MS, whichever comes first, and always decodes at least one
+  // source row. A 2160-wide row takes ~13 ms in software, and with IDCT
+  // downscaling many source rows share one drawn row, so the row cap alone let
+  // one call block the main loop for ~2 s (COM-916).
   static constexpr int SCANLINES_PER_CHUNK = 100;
+  static constexpr uint32_t CHUNK_TIME_LIMIT_MS = 50;
 };
 
 }  // namespace remote_image

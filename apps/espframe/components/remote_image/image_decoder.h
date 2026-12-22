@@ -128,6 +128,14 @@ class ImageDecoder {
   bool is_finished() const { return this->decoded_bytes_ == this->download_size_; }
 
   /**
+   * @brief A counter that goes up whenever the decoder does work without
+   * consuming buffered bytes, e.g. a chunked decoder producing rows while
+   * decode() returns 0. OnlineImage counts a change as progress, so a long
+   * decode of a fully downloaded file doesn't trip the stall timeout.
+   */
+  uint32_t progress() const { return this->progress_; }
+
+  /**
    * @brief Fill skipped destination rows that occur when y_scale_ > 1.0
    * (upscaling). Copies the row at src_row_y to all rows in [gap_start, gap_end).
    */
@@ -139,6 +147,7 @@ class ImageDecoder {
   // Will be overwritten anyway once the download size is known.
   size_t download_size_ = 1;
   size_t decoded_bytes_ = 0;
+  uint32_t progress_ = 0;
   double x_scale_ = 1.0;
   double y_scale_ = 1.0;
   int x_offset_ = 0;
