@@ -76,6 +76,20 @@ esphome:
             }
             id(firmware_refresh_source).execute();
         - component.update: firmware_version_sensor
+        # A scheduled check moves the schedule on only once it succeeds (see the
+        # interval below). The component publishes its state only when a manifest
+        # fetch and parse succeed, with the error status cleared first; a failed
+        # check just sets the error status. Its OTA progress and install-error
+        # publishes report INSTALLING or carry the error status, so they don't count.
+        - lambda: |-
+            id(firmware_update).add_on_state_callback([]() {
+              if (!id(scheduled_check_pending)) return;
+              auto state = id(firmware_update).state;
+              if (state != update::UPDATE_STATE_NO_UPDATE && state != update::UPDATE_STATE_AVAILABLE) return;
+              if (id(firmware_update).status_has_error()) return;
+              id(scheduled_check_pending) = false;
+              id(update_check_counter) += 1;
+            });
 
 # -----------------------------------------------------------------------------
 # State for update check interval
@@ -84,6 +98,10 @@ globals:
   - id: update_check_counter
     type: int
     initial_value: '0'
+  # Set by a scheduled check that has started and not yet succeeded.
+  - id: scheduled_check_pending
+    type: bool
+    initial_value: 'false'
   - id: manual_check_only
     type: bool
     initial_value: 'false'
@@ -351,15 +369,19 @@ select:
 # -----------------------------------------------------------------------------
 # The first tick waits startup_delay: without it ESPHome runs it within ~5 s
 # of boot, before Wi-Fi is up, and the check due at boot was lost until the
-# next one (24 h later on Daily, COM-914). A due check that finds no network
-# leaves the counter alone, so the next hourly tick retries it.
+# next one (24 h later on Daily, COM-914). A due check leaves the counter
+# alone; only a successful check advances it (on_boot's state callback above).
+# So one that finds no network, or whose manifest fetch fails (no internet
+# yet, DNS, TLS out of memory), is retried on the next hourly tick (COM-917).
 interval:
   - interval: 1h
     startup_delay: 2min
     then:
       - lambda: |-
-          if (!id(auto_update_switch).state) return;
-          if (id(firmware_source_url).empty()) return;
+          if (!id(auto_update_switch).state || id(firmware_source_url).empty()) {
+            id(scheduled_check_pending) = false;
+            return;
+          }
           int counter = id(update_check_counter);
           std::string freq = id(update_frequency_select).current_option();
           int threshold = 24;
@@ -371,10 +393,18 @@ interval:
               ESP_LOGW("firmware", "Update check due but Wi-Fi is down; retrying in 1 h");
               return;
             }
+            if (id(scheduled_check_pending)) {
+              ESP_LOGW("firmware", "Last scheduled update check failed; retrying");
+            }
             ESP_LOGI("firmware", "Scheduled update check (%s)", freq.c_str());
+            id(scheduled_check_pending) = true;
             id(firmware_refresh_source).execute();
             id(firmware_update).update();
+            return;
           }
+          // Not due (e.g. the frequency changed after a failed check): nothing
+          // is waiting to succeed, so a later manual check mustn't move the schedule.
+          id(scheduled_check_pending) = false;
           id(update_check_counter) = counter + 1;
 
 # -----------------------------------------------------------------------------
