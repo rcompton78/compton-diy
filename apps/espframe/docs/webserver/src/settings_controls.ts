@@ -48,12 +48,25 @@
   // without the fade, so the page never flashes, scrolls or closes a card.
 
   var CARD_REFRESH_DELAY_MS = 100;
-  // Longer than the cards' own save delays (up to 600 ms), so a refresh can't
-  // redraw a card with the old value of an edit that is still being saved.
+  // Longer than the delay before a card saves an edit (up to 600 ms), so a
+  // refresh can't redraw it with the old value. A save that only updates S once
+  // the frame confirms it must hold its card with holdSettingsCard() instead.
   var CARD_REFRESH_AFTER_EDIT_MS = 1000;
   var pendingCardRefreshes: Record<string, boolean> = {};
   var cardRefreshTimer = null;
   var lastEditEndedAt = 0;
+  var heldSettingsCards: Record<string, number> = {};
+
+  // Puts off refreshes of a card until its save has settled and the result has
+  // been on the page for a few seconds.
+  function holdSettingsCard<T>(id: string, save: Promise<T>): Promise<T> {
+    heldSettingsCards[id] = (heldSettingsCards[id] || 0) + 1;
+    function release() {
+      setTimeout(function () { heldSettingsCards[id] -= 1; }, 3000);
+    }
+    save.then(release, release);
+    return save;
+  }
 
   function settingsCardIdsForStateKey(key: string): string[] {
     var ids = WEB_UI_CARDS.filter(function (card) {
@@ -84,8 +97,8 @@
       return;
     }
     Object.keys(pendingCardRefreshes).forEach(function (id) {
-      // A card being edited stays pending until the focus leaves it.
-      if (isEditingSetting(settingsCardElements[id])) return;
+      // A card being edited or saved stays pending until that's over.
+      if (heldSettingsCards[id] || isEditingSetting(settingsCardElements[id])) return;
       delete pendingCardRefreshes[id];
       refreshSettingsCard(id);
     });

@@ -208,6 +208,16 @@ const scenarios = [
   { name: "backup-import-unsupported-version", configured: true, width: 1280, height: 900, importFixture: unsupportedVersionBackupFixture },
   { name: "live-updates", configured: true, width: 1280, height: 900 },
   { name: "wizard-live-updates", configured: false, width: 1280, height: 900 },
+  {
+    name: "late-settings-fetch",
+    configured: true,
+    width: 1280,
+    height: 900,
+    sendsServerUrl: true,
+    snapshotDelayMs: 1500,
+    endpointValues: { "Clock: Size": "Large", "Clock: Position": "Top Right", "Screen: Connection Timeout": "5 minutes" },
+  },
+  { name: "startup-requests-fail", configured: true, width: 1280, height: 900, requestsFailForMs: 1200 },
 ];
 
 function browserScriptForScenario(scenario) {
@@ -289,6 +299,9 @@ function browserScriptForScenario(scenario) {
         setTimeout(() => {
           if (this.onopen) this.onopen({ type: "open" });
           this.dispatch("log", { msg: "Smoke log line", lvl: 3 });
+          if (${JSON.stringify(Boolean(scenario.sendsServerUrl))}) {
+            this.dispatch("state", { name_id: "text/Connection: Server URL", value: endpointValues["Connection: Server URL"] });
+          }
           // ESPHome 2026.x event shape: "id" is the object id; "name_id" is
           // the "domain/Name" form the page keys on. The configuration API
           // snapshot has no version, so this event is where the page gets it.
@@ -363,6 +376,8 @@ function browserScriptForScenario(scenario) {
       "Screen: Rotation": "0",
       "Developer: Features": false
     };
+    Object.assign(endpointValues, ${JSON.stringify(scenario.endpointValues || {})});
+    const startedAt = Date.now();
     const configurationKeyByEndpointName = ${JSON.stringify(configurationKeyByEndpointName)};
     const configurationEndpointNameByKey = Object.fromEntries(
       Object.entries(configurationKeyByEndpointName).map(([name, key]) => [key, name])
@@ -408,13 +423,16 @@ function browserScriptForScenario(scenario) {
       const method = options && options.method ? options.method : "GET";
       const decoded = decodeURIComponent(String(url));
       const body = options && options.body != null ? String(options.body) : "";
+      if (Date.now() - startedAt < ${JSON.stringify(scenario.requestsFailForMs || 0)}) {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
       if (decoded === "/espframe/api/v1/configuration") {
         if (method === "GET") {
-          return Promise.resolve({
+          return new Promise((resolve) => setTimeout(resolve, ${JSON.stringify(scenario.snapshotDelayMs || 0)})).then(() => ({
             ok: true,
             status: 200,
             json: () => Promise.resolve({ api_version: 1, values: configurationSnapshotValues(), unavailable: [] })
-          });
+          }));
         }
         if (window.__smoke.configurationUpdateInFlight) {
           return Promise.resolve({
@@ -1044,6 +1062,28 @@ function smokeAssertionsForScenario(scenario) {
         if (window.__smoke.fadeIns !== 2) throw new Error("A live update faded the page in again");
       }
 
+      // The page draws as soon as it has the server URL, before the settings
+      // arrive; the cards must catch up without undoing an edit made meanwhile.
+      async function requireLateSettingsFetch() {
+        const url = inputByLabel("Immich Server URL");
+        await sleep(1000);
+        url.focus();
+        url.value = "https://edited.photos.example.com";
+        url.dispatchEvent(new Event("change", { bubbles: true }));
+        url.blur();
+        await waitFor(() => pageText().indexOf("URL saved") !== -1, 4000, "saved message after an early edit");
+        if (inputByLabel("Immich Server URL").value !== "https://edited.photos.example.com") {
+          throw new Error("Late settings put the old server URL back");
+        }
+        if (selectByLabel("Size").value !== "Large" || selectByLabel("Position").value !== "Top Right") {
+          throw new Error("Clock card did not catch up with the fetched settings");
+        }
+        await waitFor(() => selectByLabel("Connection Timeout").value === "5 minutes", 6000, "fetched timeout after the save");
+        if (inputByLabel("Immich Server URL").value !== "https://edited.photos.example.com") {
+          throw new Error("The put-off refresh lost the new server URL");
+        }
+      }
+
       function firmwareCardText() {
         const card = Array.from(document.querySelectorAll(".fw-body"))
           .find((body) => body.textContent.indexOf("Check for Update") !== -1);
@@ -1168,6 +1208,11 @@ function smokeAssertionsForScenario(scenario) {
         const checkText = firmwareCardText();
         if (checkText.indexOf("Up to date") !== -1) throw new Error("Failed update check reported Up to date");
         if (checkText.indexOf("Couldn't check") === -1) throw new Error("Failed update check not reported");
+
+        // A message about the old version goes once the frame is on a new one.
+        sendState("text_sensor", "Firmware: Version", "v1.0.2");
+        await requireInstalledVersion("v1.0.2");
+        if (firmwareCardText().indexOf("Couldn't check") !== -1) throw new Error("Old check result kept after an update");
       }
 
       try {
@@ -1238,6 +1283,10 @@ function smokeAssertionsForScenario(scenario) {
 
           if (${JSON.stringify(scenario.name)} === "live-updates") {
             await requireLiveUpdatesDoNotFlash();
+          }
+
+          if (${JSON.stringify(scenario.name)} === "late-settings-fetch") {
+            await requireLateSettingsFetch();
           }
 
           if (${JSON.stringify(scenario.name)} === "photo-source-reorder") {

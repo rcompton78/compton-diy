@@ -707,7 +707,9 @@
           "timezone",
           "ntp_server_1",
           "ntp_server_2",
-          "ntp_server_3"
+          "ntp_server_3",
+          "clock_size",
+          "clock_position"
         ]
       },
       {
@@ -791,7 +793,9 @@
       "backup-import-future-version",
       "backup-import-unsupported-version",
       "live-updates",
-      "wizard-live-updates"
+      "wizard-live-updates",
+      "late-settings-fetch",
+      "startup-requests-fail"
     ],
     "web_live_render_state_keys": [
       "screen_rotation",

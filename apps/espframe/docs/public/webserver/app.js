@@ -45,7 +45,7 @@
   var FIRMWARE_MANIFEST_URLS = { "stable": "https://jtenniswood.github.io/espframe/firmware/manifest.json" };
   var DOCS_BASE_URL = "https://jtenniswood.github.io/espframe";
   var WEB_UI_TABS = [{ "id": "immich", "label": "Immich" }, { "id": "settings", "label": "Device" }, { "id": "logs", "label": "Logs" }];
-  var WEB_UI_CARDS = [{ "id": "connection", "label": "Connection", "tab": "immich", "function": "makeConnectionCard", "settings": ["conn_timeout"], "staticEntities": [], "manualEntities": ["immich_url", "api_key"] }, { "id": "frequency", "label": "Frequency", "tab": "immich", "function": "makeFrequencyCard", "settings": ["interval"], "staticEntities": [], "manualEntities": [] }, { "id": "photo_source", "label": "Photo Source", "tab": "immich", "function": "makePhotoSourceCard", "settings": ["photo_source", "album_order"], "staticEntities": ["album_ids", "album_labels", "person_ids", "person_labels", "tag_ids", "tag_labels"], "manualEntities": ["apply_photo_source"] }, { "id": "advanced_filters", "label": "Advanced Filters", "tab": "immich", "function": "makeAdvancedFiltersCard", "settings": ["date_filter_enabled", "date_filter_mode", "date_from", "date_to", "relative_amount", "relative_unit"], "staticEntities": [], "manualEntities": ["apply_photo_source"] }, { "id": "layout", "label": "Layout", "tab": "immich", "function": "makeLayoutCard", "settings": ["portrait_pairing", "photo_orientation", "display_mode"], "staticEntities": [], "manualEntities": [] }, { "id": "metadata", "label": "Metadata", "tab": "immich", "function": "makeMetadataCard", "settings": ["photo_metadata_date_enabled", "photo_metadata_location_enabled", "photo_metadata_date_format", "photo_metadata_date_taken_format"], "staticEntities": [], "manualEntities": [] }, { "id": "screen_brightness", "label": "Screen Brightness", "tab": "settings", "function": "makeScreenBrightnessCard", "settings": ["brightness_day", "brightness_night"], "staticEntities": ["sunrise", "sunset"], "manualEntities": [] }, { "id": "screen_tone", "label": "Screen Tone", "tab": "settings", "function": "makeScreenToneCard", "settings": ["base_tone_enabled", "base_tone", "warm_tones_enabled", "warm_tone_intensity", "warm_tone_override"], "staticEntities": [], "manualEntities": [] }, { "id": "night_schedule", "label": "Night Schedule", "tab": "settings", "function": "makeNightScheduleCard", "settings": ["schedule_enabled", "schedule_on_hour", "schedule_off_hour", "schedule_wake_timeout"], "staticEntities": ["sunrise", "sunset"], "manualEntities": [] }, { "id": "rotation", "label": "Rotation", "tab": "settings", "function": "makeRotationCard", "settings": ["screen_rotation"], "staticEntities": [], "manualEntities": [] }, { "id": "clock", "label": "Clock", "tab": "settings", "function": "makeClockCard", "settings": ["clock_format"], "staticEntities": ["show_clock", "timezone", "ntp_server_1", "ntp_server_2", "ntp_server_3"], "manualEntities": [] }, { "id": "firmware", "label": "Firmware", "tab": "settings", "function": "makeFirmwareCard", "settings": ["update_frequency", "auto_update", "firmware_manifest_url"], "staticEntities": ["firmware"], "manualEntities": ["update", "firmware_check"] }, { "id": "device_reboot", "label": "Device Reboot", "tab": "settings", "function": "makeDeviceRebootCard", "settings": [], "staticEntities": [], "manualEntities": ["reboot_screen"] }, { "id": "wifi", "label": "WiFi", "tab": "settings", "function": "makeWifiCard", "settings": [], "staticEntities": ["c6_current_firmware", "c6_available_firmware"], "manualEntities": ["c6_firmware_check", "c6_firmware_install"] }, { "id": "developer", "label": "Developer", "tab": "settings", "function": "makeDeveloperCard", "settings": [], "staticEntities": ["developer_features_enabled"], "manualEntities": [] }, { "id": "backup", "label": "Backup", "tab": "settings", "function": "makeBackupCard", "settings": [], "staticEntities": [], "manualEntities": [] }];
+  var WEB_UI_CARDS = [{ "id": "connection", "label": "Connection", "tab": "immich", "function": "makeConnectionCard", "settings": ["conn_timeout"], "staticEntities": [], "manualEntities": ["immich_url", "api_key"] }, { "id": "frequency", "label": "Frequency", "tab": "immich", "function": "makeFrequencyCard", "settings": ["interval"], "staticEntities": [], "manualEntities": [] }, { "id": "photo_source", "label": "Photo Source", "tab": "immich", "function": "makePhotoSourceCard", "settings": ["photo_source", "album_order"], "staticEntities": ["album_ids", "album_labels", "person_ids", "person_labels", "tag_ids", "tag_labels"], "manualEntities": ["apply_photo_source"] }, { "id": "advanced_filters", "label": "Advanced Filters", "tab": "immich", "function": "makeAdvancedFiltersCard", "settings": ["date_filter_enabled", "date_filter_mode", "date_from", "date_to", "relative_amount", "relative_unit"], "staticEntities": [], "manualEntities": ["apply_photo_source"] }, { "id": "layout", "label": "Layout", "tab": "immich", "function": "makeLayoutCard", "settings": ["portrait_pairing", "photo_orientation", "display_mode"], "staticEntities": [], "manualEntities": [] }, { "id": "metadata", "label": "Metadata", "tab": "immich", "function": "makeMetadataCard", "settings": ["photo_metadata_date_enabled", "photo_metadata_location_enabled", "photo_metadata_date_format", "photo_metadata_date_taken_format"], "staticEntities": [], "manualEntities": [] }, { "id": "screen_brightness", "label": "Screen Brightness", "tab": "settings", "function": "makeScreenBrightnessCard", "settings": ["brightness_day", "brightness_night"], "staticEntities": ["sunrise", "sunset"], "manualEntities": [] }, { "id": "screen_tone", "label": "Screen Tone", "tab": "settings", "function": "makeScreenToneCard", "settings": ["base_tone_enabled", "base_tone", "warm_tones_enabled", "warm_tone_intensity", "warm_tone_override"], "staticEntities": [], "manualEntities": [] }, { "id": "night_schedule", "label": "Night Schedule", "tab": "settings", "function": "makeNightScheduleCard", "settings": ["schedule_enabled", "schedule_on_hour", "schedule_off_hour", "schedule_wake_timeout"], "staticEntities": ["sunrise", "sunset"], "manualEntities": [] }, { "id": "rotation", "label": "Rotation", "tab": "settings", "function": "makeRotationCard", "settings": ["screen_rotation"], "staticEntities": [], "manualEntities": [] }, { "id": "clock", "label": "Clock", "tab": "settings", "function": "makeClockCard", "settings": ["clock_format"], "staticEntities": ["show_clock", "timezone", "ntp_server_1", "ntp_server_2", "ntp_server_3", "clock_size", "clock_position"], "manualEntities": [] }, { "id": "firmware", "label": "Firmware", "tab": "settings", "function": "makeFirmwareCard", "settings": ["update_frequency", "auto_update", "firmware_manifest_url"], "staticEntities": ["firmware"], "manualEntities": ["update", "firmware_check"] }, { "id": "device_reboot", "label": "Device Reboot", "tab": "settings", "function": "makeDeviceRebootCard", "settings": [], "staticEntities": [], "manualEntities": ["reboot_screen"] }, { "id": "wifi", "label": "WiFi", "tab": "settings", "function": "makeWifiCard", "settings": [], "staticEntities": ["c6_current_firmware", "c6_available_firmware"], "manualEntities": ["c6_firmware_check", "c6_firmware_install"] }, { "id": "developer", "label": "Developer", "tab": "settings", "function": "makeDeveloperCard", "settings": [], "staticEntities": ["developer_features_enabled"], "manualEntities": [] }, { "id": "backup", "label": "Backup", "tab": "settings", "function": "makeBackupCard", "settings": [], "staticEntities": [], "manualEntities": [] }];
   var WEB_UI_LOGS_RETAINED_LINES = 1e3;
   var SUPPORT_URL = "https://www.buymeacoffee.com/jtenniswood";
   var S = {
@@ -1780,6 +1780,8 @@ to {
   var rendered = false;
   var renderTimer = null;
   var renderAttemptInFlight = false;
+  var SETUP_CHECK_RETRIES = 5;
+  var setupCheckRetries = 0;
   var initialSettingsRefreshStarted = false;
   var logListenerAttached = false;
   var ANSI_LEVEL = {
@@ -1908,6 +1910,7 @@ to {
     }
     if (spec.key === "firmware" && previousValue && S[spec.key] && previousValue !== S[spec.key]) {
       S.firmware_install_pending = false;
+      if (firmwareStatusMsg) firmwareStatusMsg.textContent = "";
     }
     if (spec.key === "timezone") S[spec.key] = normalizeTimezoneOption(S[spec.key]);
     if (spec.key && spec.key.indexOf("ntp_server_") === 0) S[spec.key] = normalizeNtpServer(S[spec.key]);
@@ -2036,6 +2039,11 @@ to {
     }).then(function(res) {
       renderAttemptInFlight = false;
       if (rendered) return;
+      if (res && !res[0] && !S.immich_url && setupCheckRetries < SETUP_CHECK_RETRIES) {
+        setupCheckRetries += 1;
+        scheduleTryRender(1e3);
+        return;
+      }
       if (res && res[0]) S.immich_url = normalizeImmichUrl(res[0].value || res[0].state || "");
       if (res && res[1]) S.api_key = res[1].value || res[1].state || "";
       if (S.immich_url) {
@@ -2217,14 +2225,14 @@ to {
     var urlInput = urlField.input;
     urlInput.onchange = function() {
       var normalized = normalizeImmichUrl(urlInput.value);
-      saveAndVerifyConnectionValue(
+      holdSettingsCard("connection", saveAndVerifyConnectionValue(
         endpoints.immich_url,
         normalized,
         true,
         function(saved) {
           return normalizeImmichUrl(saved) === normalized;
         }
-      ).then(function() {
+      )).then(function() {
         S.immich_url = normalized;
         urlInput.value = normalized;
         showSaved("URL saved");
@@ -2255,14 +2263,14 @@ to {
           if (!v) return;
           saveBtn.disabled = true;
           saveBtn.textContent = "Saving\u2026";
-          saveAndVerifyConnectionValue(
+          holdSettingsCard("connection", saveAndVerifyConnectionValue(
             endpoints.api_key,
             v,
             false,
             function(saved) {
               return !!saved;
             }
-          ).then(function() {
+          )).then(function() {
             S.api_key = v;
             showSaved("API key saved");
             showKeyMasked();
@@ -3267,6 +3275,17 @@ to {
   var pendingCardRefreshes = {};
   var cardRefreshTimer = null;
   var lastEditEndedAt = 0;
+  var heldSettingsCards = {};
+  function holdSettingsCard(id, save) {
+    heldSettingsCards[id] = (heldSettingsCards[id] || 0) + 1;
+    function release() {
+      setTimeout(function() {
+        heldSettingsCards[id] -= 1;
+      }, 3e3);
+    }
+    save.then(release, release);
+    return save;
+  }
   function settingsCardIdsForStateKey(key) {
     var ids = WEB_UI_CARDS.filter(function(card) {
       return [card.settings, card.staticEntities, card.manualEntities].some(function(keys) {
@@ -3296,7 +3315,7 @@ to {
       return;
     }
     Object.keys(pendingCardRefreshes).forEach(function(id) {
-      if (isEditingSetting(settingsCardElements[id])) return;
+      if (heldSettingsCards[id] || isEditingSetting(settingsCardElements[id])) return;
       delete pendingCardRefreshes[id];
       refreshSettingsCard(id);
     });

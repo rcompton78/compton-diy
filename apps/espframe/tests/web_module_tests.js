@@ -132,4 +132,13 @@ function loadBackupImportValidation() {
   assert.equal(validate(clockPosition, invalidClockFixture.clock.position).ok, false);
 }
 
+// The page draws before the frame's settings arrive, then redraws the cards that
+// own the changed keys. A fetched key that no card lists would stay stale.
+{
+  const cardKeys = new Set(generatedJsonVar("WEB_UI_CARDS")
+    .flatMap((card) => [...card.settings, ...card.staticEntities, ...card.manualEntities]));
+  const fetchKeys = generatedJsonVar("INITIAL_FETCH_KEYS");
+  assert.deepEqual(fetchKeys.filter((key) => !cardKeys.has(key)), [], "every fetched setting must belong to a web_ui_cards card");
+}
+
 console.log("web module tests passed");

@@ -2,6 +2,10 @@
   var rendered = false;
   var renderTimer = null;
   var renderAttemptInFlight = false;
+  // How often to retry when the frame doesn't answer whether it's set up,
+  // before assuming it isn't and showing the wizard.
+  var SETUP_CHECK_RETRIES = 5;
+  var setupCheckRetries = 0;
   var initialSettingsRefreshStarted = false;
   var logListenerAttached = false;
 
@@ -155,7 +159,9 @@
     if (spec.key === "firmware" && previousValue && S[spec.key] && previousValue !== S[spec.key]) {
       // The frame came back on a new version, so any install has finished.
       // A first report (from "") is only the page learning the version.
+      // An earlier check or failed install no longer says anything useful.
       S.firmware_install_pending = false;
+      if (firmwareStatusMsg) firmwareStatusMsg.textContent = "";
     }
     if (spec.key === "timezone") S[spec.key] = normalizeTimezoneOption(S[spec.key]);
     if (spec.key && spec.key.indexOf("ntp_server_") === 0) S[spec.key] = normalizeNtpServer(S[spec.key]);
@@ -309,6 +315,11 @@
     }).then(function (res) {
       renderAttemptInFlight = false;
       if (rendered) return;
+      if (res && !res[0] && !S.immich_url && setupCheckRetries < SETUP_CHECK_RETRIES) {
+        setupCheckRetries += 1;
+        scheduleTryRender(1000);
+        return;
+      }
       if (res && res[0]) S.immich_url = normalizeImmichUrl(res[0].value || res[0].state || "");
       if (res && res[1]) S.api_key = res[1].value || res[1].state || "";
       if (S.immich_url) {
