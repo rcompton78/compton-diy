@@ -1,12 +1,21 @@
-  // Set by the Firmware card; live_helpers.ts calls it on update entity events.
+  // Set by the Firmware card; live_helpers.ts calls it on update entity
+  // and firmware version events.
   var firmwareUpdateStateListener: ((state: string) => void) | null = null;
+
+  // Kept across redraws of the card, so one that lands during an update check
+  // loses neither the "Checking…" button nor the result.
+  var firmwareCheckBtn: HTMLButtonElement | null = null;
+  var firmwareStatusMsg: HTMLElement | null = null;
 
   function makeFirmwareCard() {
     // Firmware
     var fwBody = el("div", "fw-body");
-    var versionLabel = textLabel("Installed", displayVersion(S.firmware || S.installed_version, "Dev"));
-    var checkBtn = button("Check for Update", "btn btn-secondary btn-sm");
-    var statusMsg = el("span", "fw-status");
+    function makeVersionLabel() {
+      return textLabel("Installed", displayVersion(S.firmware || S.installed_version, "Dev"));
+    }
+    var versionLabel = makeVersionLabel();
+    var checkBtn = firmwareCheckBtn = firmwareCheckBtn || button("Check for Update", "btn btn-secondary btn-sm");
+    var statusMsg = firmwareStatusMsg = firmwareStatusMsg || el("span", "fw-status");
     var checkWrap = el("div");
     checkWrap.className = "check-wrap";
     checkWrap.appendChild(statusMsg);
@@ -25,7 +34,7 @@
       // Redraw even if the key didn't change, so Install is never left
       // showing "Installing…" next to the failure message.
       renderedRowKey = null;
-      renderUpdateRow();
+      firmwareUpdateStateListener("");
       statusMsg.textContent = "Install failed \u2013 try again";
       statusMsg.style.color = "var(--danger)";
     }
@@ -47,9 +56,7 @@
       var installBtn = button("Install", "btn btn-primary btn-sm", function () {
         S.firmware_install_pending = true;
         statusMsg.textContent = "";
-        // Redraws the row with a disabled "Installing…" button. The new
-        // button isn't focused, so isEditingSetting won't block the re-render
-        // when the frame comes back on its new version.
+        // Redraws the row with a disabled "Installing…" button.
         renderUpdateRow();
         // Not post(): its failure banner says a setting failed to save, and
         // this card reports a failed install itself.
@@ -77,6 +84,11 @@
     // "INSTALLING" state away), and nothing else publishes that while an
     // install is pending.
     firmwareUpdateStateListener = function (state) {
+      var nextVersionLabel = makeVersionLabel();
+      if (nextVersionLabel.textContent !== versionLabel.textContent) {
+        versionLabel.replaceWith(nextVersionLabel);
+        versionLabel = nextVersionLabel;
+      }
       if (S.firmware_install_pending && state === "UPDATE AVAILABLE") {
         installFailed();
         return;
@@ -116,7 +128,8 @@
             current_version: data.current_version,
             latest_version: data.latest_version
           });
-          renderUpdateRow();
+          // Through the listener, since the card may have been redrawn since.
+          firmwareUpdateStateListener("");
           if (!S.update_available) {
             statusMsg.textContent = "Up to date";
             statusMsg.style.color = "var(--success)";
@@ -286,7 +299,6 @@
       badge: devBadge,
       onChange: function () {
         saveSetting("developer_features_enabled", S.developer_features_enabled);
-        renderSettings();
       }
     }).field);
     return makeCollapsibleCard("Developer", devBody, true, devBadge);

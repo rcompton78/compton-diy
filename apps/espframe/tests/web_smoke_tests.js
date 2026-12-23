@@ -206,6 +206,8 @@ const scenarios = [
   { name: "backup-import-missing-version", configured: true, width: 1280, height: 900, importFixture: missingVersionBackupFixture },
   { name: "backup-import-future-version", configured: true, width: 1280, height: 900, importFixture: futureVersionBackupFixture },
   { name: "backup-import-unsupported-version", configured: true, width: 1280, height: 900, importFixture: unsupportedVersionBackupFixture },
+  { name: "live-updates", configured: true, width: 1280, height: 900 },
+  { name: "wizard-live-updates", configured: false, width: 1280, height: 900 },
 ];
 
 function browserScriptForScenario(scenario) {
@@ -229,6 +231,19 @@ function browserScriptForScenario(scenario) {
     window.addEventListener("unhandledrejection", function (event) {
       window.__smoke.errors.push(String(event.reason || "unhandled rejection"));
     });
+
+    // Counts what a person would see as a flash: the fade-in wrapper being
+    // added again, or a card being replaced.
+    window.__smoke.fadeIns = 0;
+    window.__smoke.cardsAdded = [];
+    new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => mutation.addedNodes.forEach((node) => {
+        if (node.nodeType !== 1) return;
+        if (node.matches(".fade-in")) window.__smoke.fadeIns += 1;
+        const title = node.matches(".card") && node.querySelector("h3");
+        if (title) window.__smoke.cardsAdded.push(title.textContent);
+      }));
+    }).observe(document, { childList: true, subtree: true });
 
     const NativeBlob = window.Blob;
     window.Blob = class SmokeBlob extends NativeBlob {
@@ -935,6 +950,100 @@ function smokeAssertionsForScenario(scenario) {
         await waitFor(() => pageText().indexOf("Photo Source") !== -1, 8000, "settings after wizard");
       }
 
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+      // Sends the frame's current value for an entity, as ESPHome does for
+      // every entity on each new /events connection.
+      function sendState(domain, name, value) {
+        endpointValues[name] = value;
+        const state = value === true ? "ON" : value === false ? "OFF" : String(value);
+        window.__smoke.eventSource.dispatch("state", { name_id: domain + "/" + name, id: "smoke", domain, value, state });
+      }
+      function sendLiveStates() {
+        [
+          ["switch", "Screen: Schedule Enabled"], ["switch", "Photos: Portrait Pairing"],
+          ["switch", "Device: Metadata Date"], ["switch", "Device: Metadata Location"],
+          ["switch", "Developer: Features"], ["text_sensor", "Firmware: Version"],
+          ["number", "Screen: Schedule On Hour"], ["number", "Screen: Schedule Off Hour"],
+          ["number", "Screen: Schedule Wake Timeout"], ["select", "Screen: Rotation"],
+          ["select", "Device: Metadata Date Format"], ["select", "Device: Metadata Date Taken Format"]
+        ].forEach(([domain, name]) => sendState(domain, name, endpointValues[name]));
+      }
+      function requireCardsAdded(label, expected) {
+        const added = window.__smoke.cardsAdded.splice(0);
+        if (JSON.stringify(added) !== JSON.stringify(expected)) {
+          throw new Error(label + " redrew cards " + JSON.stringify(added) + " instead of " + JSON.stringify(expected));
+        }
+      }
+      async function requireLiveUpdatesDoNotFlash() {
+        await sleep(600);
+        // One wrapper each for the Immich and Device tabs.
+        if (window.__smoke.fadeIns !== 2) throw new Error("Page load faded in " + window.__smoke.fadeIns / 2 + " times");
+        window.__smoke.cardsAdded.length = 0;
+
+        // Reconnects resend every state; nothing changed, so nothing redraws.
+        for (let i = 0; i < 2; i++) {
+          sendLiveStates();
+          await sleep(600);
+        }
+        requireCardsAdded("Replaying unchanged states", []);
+
+        // A change made elsewhere redraws its own card, still open, without
+        // moving the page.
+        clickTab("Device");
+        ["Screen Tone", "Clock", "Firmware", "Night Schedule"].forEach(expandCard);
+        cardByTitle("Firmware").querySelector("details").open = true;
+        window.scrollTo(0, 200);
+        const scrollBefore = window.scrollY;
+        if (!scrollBefore) throw new Error("Page is too short to test the scroll position");
+        sendState("number", "Screen: Schedule On Hour", 9);
+        await sleep(600);
+        requireCardsAdded("A changed schedule hour", ["Night Schedule"]);
+        if (selectByLabel("On Time").value !== "9") throw new Error("Changed schedule hour not shown");
+        if (cardByTitle("Night Schedule").classList.contains("collapsed")) throw new Error("Live update closed the open card");
+        if (window.scrollY !== scrollBefore) throw new Error("Live update moved the page");
+
+        // The version updates in place, leaving the open Advanced section alone.
+        sendState("text_sensor", "Firmware: Version", "v1.0.1");
+        await requireInstalledVersion("v1.0.1");
+        await sleep(600);
+        requireCardsAdded("A new firmware version", []);
+        if (!cardByTitle("Firmware").querySelector("details").open) throw new Error("Version update closed Advanced");
+
+        // Sensors that reach the page after its first draw still show.
+        sendState("text_sensor", "ESP32-C6: Current Firmware", "2.12.9");
+        await sleep(600);
+        requireCardsAdded("The WiFi firmware version", ["WiFi"]);
+        if (cardByTitle("WiFi").textContent.indexOf("2.12.9") === -1) throw new Error("WiFi firmware version not shown");
+
+        // The frame echoing a setting changed here redraws nothing.
+        toggleByText("Schedule Screen Off").click();
+        sendState("switch", "Screen: Schedule Enabled", true);
+        await sleep(600);
+        requireCardsAdded("The echo of a toggle", []);
+
+        // An update that arrives mid-edit waits for the focus to leave.
+        const offTime = selectByLabel("Off Time");
+        offTime.focus();
+        if (document.activeElement !== offTime) throw new Error("Could not focus Off Time");
+        sendState("number", "Screen: Schedule Off Hour", 20);
+        await sleep(600);
+        requireCardsAdded("An update during an edit", []);
+        offTime.blur();
+        await sleep(2200);
+        requireCardsAdded("The update after the edit", ["Night Schedule"]);
+        if (selectByLabel("Off Time").value !== "20") throw new Error("Update that arrived mid-edit was lost");
+
+        // Rotation decides whether Portrait Pairing is available.
+        setSelect("Rotation", "90");
+        await sleep(600);
+        requireCardsAdded("Picking a rotation", ["Layout"]);
+        if (toggleByText("Portrait Pairing").style.cursor !== "not-allowed") throw new Error("Portrait Pairing still available in portrait");
+
+        if (window.__smoke.fadeIns !== 2) throw new Error("A live update faded the page in again");
+      }
+
       function firmwareCardText() {
         const card = Array.from(document.querySelectorAll(".fw-body"))
           .find((body) => body.textContent.indexOf("Check for Update") !== -1);
@@ -1070,6 +1179,12 @@ function smokeAssertionsForScenario(scenario) {
           requireText("Import Settings");
         } else if (${JSON.stringify(scenario.name)} === "wizard-connection-save") {
           await requireWizardConnectionSave();
+        } else if (${JSON.stringify(scenario.name)} === "wizard-live-updates") {
+          await waitFor(() => pageText().indexOf("connect your photo frame") !== -1, 8000, "wizard");
+          sendState("number", "Screen: Schedule On Hour", 9);
+          sendState("text_sensor", "Firmware: Version", "v1.0.1");
+          await sleep(1500);
+          requireText("connect your photo frame");
         } else {
           await waitFor(() => pageText().indexOf("Photo Source") !== -1, 8000, "settings");
           // Settings cards start collapsed, and innerText skips the bodies of
@@ -1119,6 +1234,10 @@ function smokeAssertionsForScenario(scenario) {
 
           if (${JSON.stringify(scenario.name)} === "firmware-up-to-date") {
             await requireFirmwareUpToDate();
+          }
+
+          if (${JSON.stringify(scenario.name)} === "live-updates") {
+            await requireLiveUpdatesDoNotFlash();
           }
 
           if (${JSON.stringify(scenario.name)} === "photo-source-reorder") {

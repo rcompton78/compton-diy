@@ -3,7 +3,6 @@
   function handleLiveEvent(d) {
     if (!d || !d.id) return;
     var id = d.id;
-    var stateSpec = ENTITY_STATE_MAP[id];
     if (id === "light/Screen: Backlight") {
       S.backlight_on = d.state === "ON";
       if (d.brightness != null) {
@@ -18,6 +17,8 @@
           typeof firmwareUpdateStateListener === "function") {
         firmwareUpdateStateListener(d.state != null ? String(d.state) : "");
       }
+    } else if (id === "text_sensor/Firmware: Version") {
+      if (typeof firmwareUpdateStateListener === "function") firmwareUpdateStateListener("");
     } else if (id === "switch/Clock: Show") {
       S.show_clock = d.state === "ON" || d.value === true;
     } else if (id === "text_sensor/Screen: Sunrise") {
@@ -26,11 +27,6 @@
     } else if (id === "text_sensor/Screen: Sunset") {
       S.sunset = d.value || d.state || "";
       updateSunInfoElement(document.getElementById("sun-info"));
-    } else if (stateSpec && LIVE_RENDER_STATE_KEYS.indexOf(stateSpec.key) !== -1) {
-      applyEntityToState(d);
-      if (!isEditingSetting()) renderSettings();
-    } else if (stateSpec && liveRenderStateKeyHasPrefix(stateSpec.key)) {
-      if (!isEditingSetting()) renderSettings();
     }
   }
 

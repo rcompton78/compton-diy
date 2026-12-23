@@ -229,10 +229,27 @@
     });
   }
 
-  function isEditingSetting() {
+  function isEditingSetting(container: HTMLElement | undefined) {
     var active = document.activeElement;
-    if (!active || !els.root || !els.root.contains(active)) return false;
+    if (!active || !container || !container.contains(active)) return false;
     return /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName);
+  }
+
+  // Current values of the state keys whose cards follow live updates.
+  function liveRenderValues(): Record<string, any> {
+    var values: Record<string, any> = {};
+    Object.keys(S).forEach(function (key) {
+      if (LIVE_RENDER_STATE_KEYS.indexOf(key) !== -1 || liveRenderStateKeyHasPrefix(key)) values[key] = S[key];
+    });
+    return values;
+  }
+
+  // The frame resends every entity's state when the page (re)connects, and
+  // echoes each saved setting, so only a value that differs needs a redraw.
+  function refreshCardsForChangedValues(previous: Record<string, any>, current: Record<string, any>) {
+    Object.keys(current).forEach(function (key) {
+      if (current[key] !== previous[key]) queueSettingsCardRefresh(settingsCardIdsForStateKey(key));
+    });
   }
 
   function liveRenderStateKeyHasPrefix(key) {
@@ -243,6 +260,7 @@
 
   function renderConfiguredSettingsPage() {
     renderSettings();
+    var drawnValues = Object.assign({}, S);
 
     if (initialSettingsRefreshStarted) return;
     initialSettingsRefreshStarted = true;
@@ -250,7 +268,7 @@
     // Draw the cards first. The ESP webserver can take a while to answer every
     // per-entity request, so hydrate the values in the background.
     fetchDeviceSettingsState().then(function () {
-      if (rendered && !isEditingSetting()) renderSettings();
+      refreshCardsForChangedValues(drawnValues, S);
     });
   }
 
@@ -312,8 +330,10 @@
       evtSource.addEventListener("state", function (e) {
         try {
           var d = normalizeEntityEvent(JSON.parse(e.data));
+          var previousValues = liveRenderValues();
           collectState(d);
           if (rendered) handleLiveEvent(d);
+          refreshCardsForChangedValues(previousValues, liveRenderValues());
         } catch (_) {}
 
         if (!rendered) {

@@ -28,6 +28,7 @@
       document.body.insertBefore(root, document.body.firstChild);
     }
     els.root = root;
+    root.addEventListener("focusout", function () { lastEditEndedAt = Date.now(); });
     switchTab("immich");
     addSupportButton();
   }

@@ -40,7 +40,7 @@
   var ENTITY_ALIASES = { "schedule_enabled": [{ "entity": "switch/Screen: Schedule", "boolFromState": true }], "schedule_on_hour": [{ "entity": "number/Screen: Schedule On", "default": 6, "number": true }], "schedule_off_hour": [{ "entity": "number/Screen: Schedule Off", "default": 23, "number": true }] };
   var BACKUP_CONFIG_VERSION = 1;
   var BACKUP_SCHEMA = [{ "group": "connection", "field": "immich_url", "state_keys": ["immich_url"] }, { "group": "connection", "field": "api_key", "state_keys": ["api_key"] }, { "group": "photos", "field": "source", "state_keys": ["photo_source"] }, { "group": "photos", "field": "album_order", "state_keys": ["album_order"] }, { "group": "photos", "field": "album_ids", "state_keys": ["album_ids"] }, { "group": "photos", "field": "album_labels", "state_keys": ["album_labels"] }, { "group": "photos", "field": "person_ids", "state_keys": ["person_ids"] }, { "group": "photos", "field": "person_labels", "state_keys": ["person_labels"] }, { "group": "photos", "field": "tag_ids", "state_keys": ["tag_ids"] }, { "group": "photos", "field": "tag_labels", "state_keys": ["tag_labels"] }, { "group": "photos", "field": "date_filter_enabled", "state_keys": ["date_filter_enabled"] }, { "group": "photos", "field": "date_filter_mode", "state_keys": ["date_filter_mode"] }, { "group": "photos", "field": "date_from", "state_keys": ["date_from"] }, { "group": "photos", "field": "date_to", "state_keys": ["date_to"] }, { "group": "photos", "field": "relative_amount", "state_keys": ["relative_amount"] }, { "group": "photos", "field": "relative_unit", "state_keys": ["relative_unit"] }, { "group": "photos", "field": "orientation", "state_keys": ["photo_orientation"] }, { "group": "photos", "field": "portrait_pairing", "state_keys": ["portrait_pairing"] }, { "group": "photos", "field": "display_mode", "state_keys": ["display_mode"] }, { "group": "frequency", "field": "interval", "state_keys": ["interval"] }, { "group": "frequency", "field": "conn_timeout", "state_keys": ["conn_timeout"] }, { "group": "firmware_updates", "field": "auto_update", "state_keys": ["auto_update"] }, { "group": "firmware_updates", "field": "update_frequency", "state_keys": ["update_frequency"] }, { "group": "firmware_updates", "field": "manifest_url", "state_keys": ["firmware_manifest_url"] }, { "group": "clock", "field": "show", "state_keys": ["show_clock"] }, { "group": "clock", "field": "format", "state_keys": ["clock_format"] }, { "group": "clock", "field": "timezone", "state_keys": ["timezone"] }, { "group": "clock", "field": "size", "state_keys": ["clock_size"] }, { "group": "clock", "field": "position", "state_keys": ["clock_position"] }, { "group": "clock", "field": "ntp_servers", "state_keys": ["ntp_server_1", "ntp_server_2", "ntp_server_3"] }, { "group": "screen", "field": "brightness_day", "state_keys": ["brightness_day"] }, { "group": "screen", "field": "brightness_night", "state_keys": ["brightness_night"] }, { "group": "screen", "field": "schedule_enabled", "state_keys": ["schedule_enabled"] }, { "group": "screen", "field": "schedule_on_hour", "state_keys": ["schedule_on_hour"] }, { "group": "screen", "field": "schedule_off_hour", "state_keys": ["schedule_off_hour"] }, { "group": "screen", "field": "schedule_wake_timeout", "state_keys": ["schedule_wake_timeout"] }, { "group": "screen", "field": "base_tone_enabled", "state_keys": ["base_tone_enabled"] }, { "group": "screen", "field": "base_tone", "state_keys": ["base_tone"] }, { "group": "screen", "field": "warm_tones_enabled", "state_keys": ["warm_tones_enabled"] }, { "group": "screen", "field": "warm_tone_intensity", "state_keys": ["warm_tone_intensity"] }, { "group": "screen", "field": "warm_tone_override", "state_keys": ["warm_tone_override"] }, { "group": "screen", "field": "rotation", "state_keys": ["screen_rotation"] }];
-  var LIVE_RENDER_STATE_KEYS = ["firmware", "screen_rotation", "portrait_pairing", "developer_features_enabled"];
+  var LIVE_RENDER_STATE_KEYS = ["screen_rotation", "portrait_pairing", "developer_features_enabled", "c6_current_firmware", "c6_available_firmware"];
   var LIVE_RENDER_STATE_PREFIXES = ["photo_metadata_", "schedule_"];
   var FIRMWARE_MANIFEST_URLS = { "stable": "https://jtenniswood.github.io/espframe/firmware/manifest.json" };
   var DOCS_BASE_URL = "https://jtenniswood.github.io/espframe";
@@ -1123,6 +1123,9 @@ to {
       document.body.insertBefore(root, document.body.firstChild);
     }
     els.root = root;
+    root.addEventListener("focusout", function() {
+      lastEditEndedAt = Date.now();
+    });
     switchTab("immich");
     addSupportButton();
   }
@@ -1967,10 +1970,22 @@ to {
       }
     });
   }
-  function isEditingSetting() {
+  function isEditingSetting(container) {
     var active = document.activeElement;
-    if (!active || !els.root || !els.root.contains(active)) return false;
+    if (!active || !container || !container.contains(active)) return false;
     return /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName);
+  }
+  function liveRenderValues() {
+    var values = {};
+    Object.keys(S).forEach(function(key) {
+      if (LIVE_RENDER_STATE_KEYS.indexOf(key) !== -1 || liveRenderStateKeyHasPrefix(key)) values[key] = S[key];
+    });
+    return values;
+  }
+  function refreshCardsForChangedValues(previous, current) {
+    Object.keys(current).forEach(function(key) {
+      if (current[key] !== previous[key]) queueSettingsCardRefresh(settingsCardIdsForStateKey(key));
+    });
   }
   function liveRenderStateKeyHasPrefix(key) {
     return (Array.isArray(LIVE_RENDER_STATE_PREFIXES) ? LIVE_RENDER_STATE_PREFIXES : []).some(function(prefix) {
@@ -1979,10 +1994,11 @@ to {
   }
   function renderConfiguredSettingsPage() {
     renderSettings();
+    var drawnValues = Object.assign({}, S);
     if (initialSettingsRefreshStarted) return;
     initialSettingsRefreshStarted = true;
     fetchDeviceSettingsState().then(function() {
-      if (rendered && !isEditingSetting()) renderSettings();
+      refreshCardsForChangedValues(drawnValues, S);
     });
   }
   function scheduleTryRender(delayMs2) {
@@ -2039,8 +2055,10 @@ to {
       evtSource.addEventListener("state", function(e) {
         try {
           var d = normalizeEntityEvent(JSON.parse(e.data));
+          var previousValues = liveRenderValues();
           collectState(d);
           if (rendered) handleLiveEvent(d);
+          refreshCardsForChangedValues(previousValues, liveRenderValues());
         } catch (_) {
         }
         if (!rendered) {
@@ -2077,6 +2095,7 @@ to {
   }
   function renderWizard() {
     var step = 1;
+    clearSettingsCards();
     immichApp.replaceChildren();
     app.replaceChildren();
     renderStartupDevicePage();
@@ -2902,7 +2921,7 @@ to {
     fRotation.appendChild(
       selectFromOptions(rotationOptions, effectiveScreenRotationForUi(), function(v) {
         saveSetting("screen_rotation", v);
-        renderSettings();
+        queueSettingsCardRefresh(["layout"]);
       }, function(v) {
         return v + " degrees";
       })
@@ -2963,11 +2982,16 @@ to {
     return makeCollapsibleCard("Clock", clkBody, true, clockBadge);
   }
   var firmwareUpdateStateListener = null;
+  var firmwareCheckBtn = null;
+  var firmwareStatusMsg = null;
   function makeFirmwareCard() {
     var fwBody = el("div", "fw-body");
-    var versionLabel = textLabel("Installed", displayVersion(S.firmware || S.installed_version, "Dev"));
-    var checkBtn = button("Check for Update", "btn btn-secondary btn-sm");
-    var statusMsg = el("span", "fw-status");
+    function makeVersionLabel() {
+      return textLabel("Installed", displayVersion(S.firmware || S.installed_version, "Dev"));
+    }
+    var versionLabel = makeVersionLabel();
+    var checkBtn = firmwareCheckBtn = firmwareCheckBtn || button("Check for Update", "btn btn-secondary btn-sm");
+    var statusMsg = firmwareStatusMsg = firmwareStatusMsg || el("span", "fw-status");
     var checkWrap = el("div");
     checkWrap.className = "check-wrap";
     checkWrap.appendChild(statusMsg);
@@ -2982,7 +3006,7 @@ to {
     function installFailed() {
       S.firmware_install_pending = false;
       renderedRowKey = null;
-      renderUpdateRow();
+      firmwareUpdateStateListener("");
       statusMsg.textContent = "Install failed \u2013 try again";
       statusMsg.style.color = "var(--danger)";
     }
@@ -3014,6 +3038,11 @@ to {
       updateRow.appendChild(actionRow(label, installBtn));
     }
     firmwareUpdateStateListener = function(state) {
+      var nextVersionLabel = makeVersionLabel();
+      if (nextVersionLabel.textContent !== versionLabel.textContent) {
+        versionLabel.replaceWith(nextVersionLabel);
+        versionLabel = nextVersionLabel;
+      }
       if (S.firmware_install_pending && state === "UPDATE AVAILABLE") {
         installFailed();
         return;
@@ -3044,7 +3073,7 @@ to {
           current_version: data.current_version,
           latest_version: data.latest_version
         });
-        renderUpdateRow();
+        firmwareUpdateStateListener("");
         if (!S.update_available) {
           statusMsg.textContent = "Up to date";
           statusMsg.style.color = "var(--success)";
@@ -3190,7 +3219,6 @@ to {
       badge: devBadge,
       onChange: function() {
         saveSetting("developer_features_enabled", S.developer_features_enabled);
-        renderSettings();
       }
     }).field);
     return makeCollapsibleCard("Developer", devBody, true, devBadge);
@@ -3220,6 +3248,8 @@ to {
       makeBackupCard
     };
   }
+  var settingsShown = false;
+  var settingsCardElements = {};
   function renderSettingsCardsForTab(tabId) {
     var renderers = settingsCardRenderers();
     if (!Array.isArray(WEB_UI_CARDS) || !WEB_UI_CARDS.length) return [];
@@ -3227,10 +3257,78 @@ to {
       return card && card.tab === tabId;
     }).map(function(card) {
       var renderer = renderers[card.function];
-      return renderer ? renderer() : null;
+      var cardElement = renderer ? renderer() : null;
+      if (cardElement) settingsCardElements[card.id] = cardElement;
+      return cardElement;
     });
   }
+  var CARD_REFRESH_DELAY_MS = 100;
+  var CARD_REFRESH_AFTER_EDIT_MS = 1e3;
+  var pendingCardRefreshes = {};
+  var cardRefreshTimer = null;
+  var lastEditEndedAt = 0;
+  function settingsCardIdsForStateKey(key) {
+    var ids = WEB_UI_CARDS.filter(function(card) {
+      return [card.settings, card.staticEntities, card.manualEntities].some(function(keys) {
+        return Array.isArray(keys) && keys.indexOf(key) !== -1;
+      });
+    }).map(function(card) {
+      return card.id;
+    });
+    if (key === "screen_rotation") ids.push("layout");
+    return ids;
+  }
+  function queueSettingsCardRefresh(cardIds) {
+    if (!settingsShown || !cardIds.length) return;
+    cardIds.forEach(function(id) {
+      pendingCardRefreshes[id] = true;
+    });
+    if (!cardRefreshTimer) cardRefreshTimer = setTimeout(flushSettingsCardRefreshes, CARD_REFRESH_DELAY_MS);
+  }
+  function refreshAllSettingsCards() {
+    queueSettingsCardRefresh(Object.keys(settingsCardElements));
+  }
+  function flushSettingsCardRefreshes() {
+    cardRefreshTimer = null;
+    var editWait = lastEditEndedAt + CARD_REFRESH_AFTER_EDIT_MS - Date.now();
+    if (editWait > 0) {
+      cardRefreshTimer = setTimeout(flushSettingsCardRefreshes, editWait);
+      return;
+    }
+    Object.keys(pendingCardRefreshes).forEach(function(id) {
+      if (isEditingSetting(settingsCardElements[id])) return;
+      delete pendingCardRefreshes[id];
+      refreshSettingsCard(id);
+    });
+    if (Object.keys(pendingCardRefreshes).length)
+      cardRefreshTimer = setTimeout(flushSettingsCardRefreshes, CARD_REFRESH_AFTER_EDIT_MS);
+  }
+  function refreshSettingsCard(id) {
+    var current = settingsCardElements[id];
+    var spec = WEB_UI_CARDS.filter(function(card) {
+      return card.id === id;
+    })[0];
+    var renderer = spec && settingsCardRenderers()[spec.function];
+    var next = current && renderer ? renderer() : null;
+    if (!next) return;
+    next.classList.toggle("collapsed", current.classList.contains("collapsed"));
+    var currentDetails = current.querySelectorAll("details");
+    next.querySelectorAll("details").forEach(function(details, index) {
+      if (currentDetails[index]) details.open = currentDetails[index].open;
+    });
+    settingsCardElements[id] = next;
+    current.replaceWith(next);
+  }
+  function clearSettingsCards() {
+    settingsShown = false;
+    settingsCardElements = {};
+    pendingCardRefreshes = {};
+    clearTimeout(cardRefreshTimer);
+    cardRefreshTimer = null;
+  }
   function renderSettings() {
+    clearSettingsCards();
+    settingsShown = true;
     app.replaceChildren();
     immichApp.replaceChildren();
     var immichWrap = el("div", "fade-in");
@@ -3265,7 +3363,6 @@ to {
   function handleLiveEvent(d) {
     if (!d || !d.id) return;
     var id = d.id;
-    var stateSpec = ENTITY_STATE_MAP[id];
     if (id === "light/Screen: Backlight") {
       S.backlight_on = d.state === "ON";
       if (d.brightness != null) {
@@ -3276,6 +3373,8 @@ to {
       if ((d.state != null || d.value != null || d.latest_version != null) && typeof firmwareUpdateStateListener === "function") {
         firmwareUpdateStateListener(d.state != null ? String(d.state) : "");
       }
+    } else if (id === "text_sensor/Firmware: Version") {
+      if (typeof firmwareUpdateStateListener === "function") firmwareUpdateStateListener("");
     } else if (id === "switch/Clock: Show") {
       S.show_clock = d.state === "ON" || d.value === true;
     } else if (id === "text_sensor/Screen: Sunrise") {
@@ -3284,11 +3383,6 @@ to {
     } else if (id === "text_sensor/Screen: Sunset") {
       S.sunset = d.value || d.state || "";
       updateSunInfoElement(document.getElementById("sun-info"));
-    } else if (stateSpec && LIVE_RENDER_STATE_KEYS.indexOf(stateSpec.key) !== -1) {
-      applyEntityToState(d);
-      if (!isEditingSetting()) renderSettings();
-    } else if (stateSpec && liveRenderStateKeyHasPrefix(stateSpec.key)) {
-      if (!isEditingSetting()) renderSettings();
     }
   }
   function updateSunInfoElement(el2) {
@@ -4136,7 +4230,8 @@ to {
             backupImportSummaryMessage(appliedCount, skippedCount, failedCount),
             skippedCount || failedCount ? "error" : "success"
           );
-          renderSettings();
+          if (settingsShown) refreshAllSettingsCards();
+          else renderSettings();
           backupImportSaveTasks = null;
         });
       };

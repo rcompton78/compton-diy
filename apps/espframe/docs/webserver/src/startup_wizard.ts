@@ -1,5 +1,6 @@
   function renderWizard() {
     var step = 1;
+    clearSettingsCards();
     immichApp.replaceChildren();
     app.replaceChildren();
     renderStartupDevicePage();
