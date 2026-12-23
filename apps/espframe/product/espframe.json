@@ -707,7 +707,9 @@
           "timezone",
           "ntp_server_1",
           "ntp_server_2",
-          "ntp_server_3"
+          "ntp_server_3",
+          "clock_size",
+          "clock_position"
         ]
       },
       {
@@ -789,13 +791,18 @@
       "backup-import-rejected",
       "backup-import-missing-version",
       "backup-import-future-version",
-      "backup-import-unsupported-version"
+      "backup-import-unsupported-version",
+      "live-updates",
+      "wizard-live-updates",
+      "late-settings-fetch",
+      "startup-requests-fail"
     ],
     "web_live_render_state_keys": [
-      "firmware",
       "screen_rotation",
       "portrait_pairing",
-      "developer_features_enabled"
+      "developer_features_enabled",
+      "c6_current_firmware",
+      "c6_available_firmware"
     ],
     "web_live_render_state_prefixes": [
       "photo_metadata_",

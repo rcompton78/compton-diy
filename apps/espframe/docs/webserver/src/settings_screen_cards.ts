@@ -144,7 +144,8 @@
     fRotation.appendChild(
       selectFromOptions(rotationOptions, effectiveScreenRotationForUi(), function (v) {
         saveSetting("screen_rotation", v);
-        renderSettings();
+        // Portrait Pairing follows the rotation.
+        queueSettingsCardRefresh(["layout"]);
       }, function (v) {
         return v + " degrees";
       })

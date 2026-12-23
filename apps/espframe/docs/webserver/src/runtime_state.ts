@@ -2,6 +2,10 @@
   var rendered = false;
   var renderTimer = null;
   var renderAttemptInFlight = false;
+  // How often to retry when the frame doesn't answer whether it's set up,
+  // before assuming it isn't and showing the wizard.
+  var SETUP_CHECK_RETRIES = 5;
+  var setupCheckRetries = 0;
   var initialSettingsRefreshStarted = false;
   var logListenerAttached = false;
 
@@ -155,7 +159,9 @@
     if (spec.key === "firmware" && previousValue && S[spec.key] && previousValue !== S[spec.key]) {
       // The frame came back on a new version, so any install has finished.
       // A first report (from "") is only the page learning the version.
+      // An earlier check or failed install no longer says anything useful.
       S.firmware_install_pending = false;
+      if (firmwareStatusMsg) firmwareStatusMsg.textContent = "";
     }
     if (spec.key === "timezone") S[spec.key] = normalizeTimezoneOption(S[spec.key]);
     if (spec.key && spec.key.indexOf("ntp_server_") === 0) S[spec.key] = normalizeNtpServer(S[spec.key]);
@@ -229,10 +235,27 @@
     });
   }
 
-  function isEditingSetting() {
+  function isEditingSetting(container: HTMLElement | undefined) {
     var active = document.activeElement;
-    if (!active || !els.root || !els.root.contains(active)) return false;
+    if (!active || !container || !container.contains(active)) return false;
     return /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName);
+  }
+
+  // Current values of the state keys whose cards follow live updates.
+  function liveRenderValues(): Record<string, any> {
+    var values: Record<string, any> = {};
+    Object.keys(S).forEach(function (key) {
+      if (LIVE_RENDER_STATE_KEYS.indexOf(key) !== -1 || liveRenderStateKeyHasPrefix(key)) values[key] = S[key];
+    });
+    return values;
+  }
+
+  // The frame resends every entity's state when the page (re)connects, and
+  // echoes each saved setting, so only a value that differs needs a redraw.
+  function refreshCardsForChangedValues(previous: Record<string, any>, current: Record<string, any>) {
+    Object.keys(current).forEach(function (key) {
+      if (current[key] !== previous[key]) queueSettingsCardRefresh(settingsCardIdsForStateKey(key));
+    });
   }
 
   function liveRenderStateKeyHasPrefix(key) {
@@ -243,6 +266,7 @@
 
   function renderConfiguredSettingsPage() {
     renderSettings();
+    var drawnValues = Object.assign({}, S);
 
     if (initialSettingsRefreshStarted) return;
     initialSettingsRefreshStarted = true;
@@ -250,7 +274,7 @@
     // Draw the cards first. The ESP webserver can take a while to answer every
     // per-entity request, so hydrate the values in the background.
     fetchDeviceSettingsState().then(function () {
-      if (rendered && !isEditingSetting()) renderSettings();
+      refreshCardsForChangedValues(drawnValues, S);
     });
   }
 
@@ -291,6 +315,11 @@
     }).then(function (res) {
       renderAttemptInFlight = false;
       if (rendered) return;
+      if (res && !res[0] && !S.immich_url && setupCheckRetries < SETUP_CHECK_RETRIES) {
+        setupCheckRetries += 1;
+        scheduleTryRender(1000);
+        return;
+      }
       if (res && res[0]) S.immich_url = normalizeImmichUrl(res[0].value || res[0].state || "");
       if (res && res[1]) S.api_key = res[1].value || res[1].state || "";
       if (S.immich_url) {
@@ -312,8 +341,10 @@
       evtSource.addEventListener("state", function (e) {
         try {
           var d = normalizeEntityEvent(JSON.parse(e.data));
+          var previousValues = liveRenderValues();
           collectState(d);
           if (rendered) handleLiveEvent(d);
+          refreshCardsForChangedValues(previousValues, liveRenderValues());
         } catch (_) {}
 
         if (!rendered) {

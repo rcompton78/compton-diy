@@ -16,12 +16,12 @@
     var urlInput = urlField.input;
     urlInput.onchange = function () {
       var normalized = normalizeImmichUrl(urlInput.value);
-      saveAndVerifyConnectionValue(
+      holdSettingsCard("connection", saveAndVerifyConnectionValue(
         endpoints.immich_url,
         normalized,
         true,
         function (saved) { return normalizeImmichUrl(saved) === normalized; }
-      ).then(function () {
+      )).then(function () {
         S.immich_url = normalized;
         urlInput.value = normalized;
         showSaved("URL saved");
@@ -55,12 +55,12 @@
           if (!v) return;
           saveBtn.disabled = true;
           saveBtn.textContent = "Saving\u2026";
-          saveAndVerifyConnectionValue(
+          holdSettingsCard("connection", saveAndVerifyConnectionValue(
             endpoints.api_key,
             v,
             false,
             function (saved) { return !!saved; }
-          ).then(function () {
+          )).then(function () {
             S.api_key = v;
             showSaved("API key saved");
             showKeyMasked();

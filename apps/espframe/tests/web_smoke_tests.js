@@ -206,6 +206,18 @@ const scenarios = [
   { name: "backup-import-missing-version", configured: true, width: 1280, height: 900, importFixture: missingVersionBackupFixture },
   { name: "backup-import-future-version", configured: true, width: 1280, height: 900, importFixture: futureVersionBackupFixture },
   { name: "backup-import-unsupported-version", configured: true, width: 1280, height: 900, importFixture: unsupportedVersionBackupFixture },
+  { name: "live-updates", configured: true, width: 1280, height: 900 },
+  { name: "wizard-live-updates", configured: false, width: 1280, height: 900 },
+  {
+    name: "late-settings-fetch",
+    configured: true,
+    width: 1280,
+    height: 900,
+    sendsServerUrl: true,
+    snapshotDelayMs: 1500,
+    endpointValues: { "Clock: Size": "Large", "Clock: Position": "Top Right", "Screen: Connection Timeout": "5 minutes" },
+  },
+  { name: "startup-requests-fail", configured: true, width: 1280, height: 900, requestsFailForMs: 1200 },
 ];
 
 function browserScriptForScenario(scenario) {
@@ -229,6 +241,19 @@ function browserScriptForScenario(scenario) {
     window.addEventListener("unhandledrejection", function (event) {
       window.__smoke.errors.push(String(event.reason || "unhandled rejection"));
     });
+
+    // Counts what a person would see as a flash: the fade-in wrapper being
+    // added again, or a card being replaced.
+    window.__smoke.fadeIns = 0;
+    window.__smoke.cardsAdded = [];
+    new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => mutation.addedNodes.forEach((node) => {
+        if (node.nodeType !== 1) return;
+        if (node.matches(".fade-in")) window.__smoke.fadeIns += 1;
+        const title = node.matches(".card") && node.querySelector("h3");
+        if (title) window.__smoke.cardsAdded.push(title.textContent);
+      }));
+    }).observe(document, { childList: true, subtree: true });
 
     const NativeBlob = window.Blob;
     window.Blob = class SmokeBlob extends NativeBlob {
@@ -274,6 +299,9 @@ function browserScriptForScenario(scenario) {
         setTimeout(() => {
           if (this.onopen) this.onopen({ type: "open" });
           this.dispatch("log", { msg: "Smoke log line", lvl: 3 });
+          if (${JSON.stringify(Boolean(scenario.sendsServerUrl))}) {
+            this.dispatch("state", { name_id: "text/Connection: Server URL", value: endpointValues["Connection: Server URL"] });
+          }
           // ESPHome 2026.x event shape: "id" is the object id; "name_id" is
           // the "domain/Name" form the page keys on. The configuration API
           // snapshot has no version, so this event is where the page gets it.
@@ -348,6 +376,8 @@ function browserScriptForScenario(scenario) {
       "Screen: Rotation": "0",
       "Developer: Features": false
     };
+    Object.assign(endpointValues, ${JSON.stringify(scenario.endpointValues || {})});
+    const startedAt = Date.now();
     const configurationKeyByEndpointName = ${JSON.stringify(configurationKeyByEndpointName)};
     const configurationEndpointNameByKey = Object.fromEntries(
       Object.entries(configurationKeyByEndpointName).map(([name, key]) => [key, name])
@@ -393,13 +423,16 @@ function browserScriptForScenario(scenario) {
       const method = options && options.method ? options.method : "GET";
       const decoded = decodeURIComponent(String(url));
       const body = options && options.body != null ? String(options.body) : "";
+      if (Date.now() - startedAt < ${JSON.stringify(scenario.requestsFailForMs || 0)}) {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
       if (decoded === "/espframe/api/v1/configuration") {
         if (method === "GET") {
-          return Promise.resolve({
+          return new Promise((resolve) => setTimeout(resolve, ${JSON.stringify(scenario.snapshotDelayMs || 0)})).then(() => ({
             ok: true,
             status: 200,
             json: () => Promise.resolve({ api_version: 1, values: configurationSnapshotValues(), unavailable: [] })
-          });
+          }));
         }
         if (window.__smoke.configurationUpdateInFlight) {
           return Promise.resolve({
@@ -935,6 +968,122 @@ function smokeAssertionsForScenario(scenario) {
         await waitFor(() => pageText().indexOf("Photo Source") !== -1, 8000, "settings after wizard");
       }
 
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+      // Sends the frame's current value for an entity, as ESPHome does for
+      // every entity on each new /events connection.
+      function sendState(domain, name, value) {
+        endpointValues[name] = value;
+        const state = value === true ? "ON" : value === false ? "OFF" : String(value);
+        window.__smoke.eventSource.dispatch("state", { name_id: domain + "/" + name, id: "smoke", domain, value, state });
+      }
+      function sendLiveStates() {
+        [
+          ["switch", "Screen: Schedule Enabled"], ["switch", "Photos: Portrait Pairing"],
+          ["switch", "Device: Metadata Date"], ["switch", "Device: Metadata Location"],
+          ["switch", "Developer: Features"], ["text_sensor", "Firmware: Version"],
+          ["number", "Screen: Schedule On Hour"], ["number", "Screen: Schedule Off Hour"],
+          ["number", "Screen: Schedule Wake Timeout"], ["select", "Screen: Rotation"],
+          ["select", "Device: Metadata Date Format"], ["select", "Device: Metadata Date Taken Format"]
+        ].forEach(([domain, name]) => sendState(domain, name, endpointValues[name]));
+      }
+      function requireCardsAdded(label, expected) {
+        const added = window.__smoke.cardsAdded.splice(0);
+        if (JSON.stringify(added) !== JSON.stringify(expected)) {
+          throw new Error(label + " redrew cards " + JSON.stringify(added) + " instead of " + JSON.stringify(expected));
+        }
+      }
+      async function requireLiveUpdatesDoNotFlash() {
+        await sleep(600);
+        // One wrapper each for the Immich and Device tabs.
+        if (window.__smoke.fadeIns !== 2) throw new Error("Page load faded in " + window.__smoke.fadeIns / 2 + " times");
+        window.__smoke.cardsAdded.length = 0;
+
+        // Reconnects resend every state; nothing changed, so nothing redraws.
+        for (let i = 0; i < 2; i++) {
+          sendLiveStates();
+          await sleep(600);
+        }
+        requireCardsAdded("Replaying unchanged states", []);
+
+        // A change made elsewhere redraws its own card, still open, without
+        // moving the page.
+        clickTab("Device");
+        ["Screen Tone", "Clock", "Firmware", "Night Schedule"].forEach(expandCard);
+        cardByTitle("Firmware").querySelector("details").open = true;
+        window.scrollTo(0, 200);
+        const scrollBefore = window.scrollY;
+        if (!scrollBefore) throw new Error("Page is too short to test the scroll position");
+        sendState("number", "Screen: Schedule On Hour", 9);
+        await sleep(600);
+        requireCardsAdded("A changed schedule hour", ["Night Schedule"]);
+        if (selectByLabel("On Time").value !== "9") throw new Error("Changed schedule hour not shown");
+        if (cardByTitle("Night Schedule").classList.contains("collapsed")) throw new Error("Live update closed the open card");
+        if (window.scrollY !== scrollBefore) throw new Error("Live update moved the page");
+
+        // The version updates in place, leaving the open Advanced section alone.
+        sendState("text_sensor", "Firmware: Version", "v1.0.1");
+        await requireInstalledVersion("v1.0.1");
+        await sleep(600);
+        requireCardsAdded("A new firmware version", []);
+        if (!cardByTitle("Firmware").querySelector("details").open) throw new Error("Version update closed Advanced");
+
+        // Sensors that reach the page after its first draw still show.
+        sendState("text_sensor", "ESP32-C6: Current Firmware", "2.12.9");
+        await sleep(600);
+        requireCardsAdded("The WiFi firmware version", ["WiFi"]);
+        if (cardByTitle("WiFi").textContent.indexOf("2.12.9") === -1) throw new Error("WiFi firmware version not shown");
+
+        // The frame echoing a setting changed here redraws nothing.
+        toggleByText("Schedule Screen Off").click();
+        sendState("switch", "Screen: Schedule Enabled", true);
+        await sleep(600);
+        requireCardsAdded("The echo of a toggle", []);
+
+        // An update that arrives mid-edit waits for the focus to leave.
+        const offTime = selectByLabel("Off Time");
+        offTime.focus();
+        if (document.activeElement !== offTime) throw new Error("Could not focus Off Time");
+        sendState("number", "Screen: Schedule Off Hour", 20);
+        await sleep(600);
+        requireCardsAdded("An update during an edit", []);
+        offTime.blur();
+        await sleep(2200);
+        requireCardsAdded("The update after the edit", ["Night Schedule"]);
+        if (selectByLabel("Off Time").value !== "20") throw new Error("Update that arrived mid-edit was lost");
+
+        // Rotation decides whether Portrait Pairing is available.
+        setSelect("Rotation", "90");
+        await sleep(600);
+        requireCardsAdded("Picking a rotation", ["Layout"]);
+        if (toggleByText("Portrait Pairing").style.cursor !== "not-allowed") throw new Error("Portrait Pairing still available in portrait");
+
+        if (window.__smoke.fadeIns !== 2) throw new Error("A live update faded the page in again");
+      }
+
+      // The page draws as soon as it has the server URL, before the settings
+      // arrive; the cards must catch up without undoing an edit made meanwhile.
+      async function requireLateSettingsFetch() {
+        const url = inputByLabel("Immich Server URL");
+        await sleep(1000);
+        url.focus();
+        url.value = "https://edited.photos.example.com";
+        url.dispatchEvent(new Event("change", { bubbles: true }));
+        url.blur();
+        await waitFor(() => pageText().indexOf("URL saved") !== -1, 4000, "saved message after an early edit");
+        if (inputByLabel("Immich Server URL").value !== "https://edited.photos.example.com") {
+          throw new Error("Late settings put the old server URL back");
+        }
+        if (selectByLabel("Size").value !== "Large" || selectByLabel("Position").value !== "Top Right") {
+          throw new Error("Clock card did not catch up with the fetched settings");
+        }
+        await waitFor(() => selectByLabel("Connection Timeout").value === "5 minutes", 6000, "fetched timeout after the save");
+        if (inputByLabel("Immich Server URL").value !== "https://edited.photos.example.com") {
+          throw new Error("The put-off refresh lost the new server URL");
+        }
+      }
+
       function firmwareCardText() {
         const card = Array.from(document.querySelectorAll(".fw-body"))
           .find((body) => body.textContent.indexOf("Check for Update") !== -1);
@@ -1059,6 +1208,11 @@ function smokeAssertionsForScenario(scenario) {
         const checkText = firmwareCardText();
         if (checkText.indexOf("Up to date") !== -1) throw new Error("Failed update check reported Up to date");
         if (checkText.indexOf("Couldn't check") === -1) throw new Error("Failed update check not reported");
+
+        // A message about the old version goes once the frame is on a new one.
+        sendState("text_sensor", "Firmware: Version", "v1.0.2");
+        await requireInstalledVersion("v1.0.2");
+        if (firmwareCardText().indexOf("Couldn't check") !== -1) throw new Error("Old check result kept after an update");
       }
 
       try {
@@ -1070,6 +1224,12 @@ function smokeAssertionsForScenario(scenario) {
           requireText("Import Settings");
         } else if (${JSON.stringify(scenario.name)} === "wizard-connection-save") {
           await requireWizardConnectionSave();
+        } else if (${JSON.stringify(scenario.name)} === "wizard-live-updates") {
+          await waitFor(() => pageText().indexOf("connect your photo frame") !== -1, 8000, "wizard");
+          sendState("number", "Screen: Schedule On Hour", 9);
+          sendState("text_sensor", "Firmware: Version", "v1.0.1");
+          await sleep(1500);
+          requireText("connect your photo frame");
         } else {
           await waitFor(() => pageText().indexOf("Photo Source") !== -1, 8000, "settings");
           // Settings cards start collapsed, and innerText skips the bodies of
@@ -1119,6 +1279,14 @@ function smokeAssertionsForScenario(scenario) {
 
           if (${JSON.stringify(scenario.name)} === "firmware-up-to-date") {
             await requireFirmwareUpToDate();
+          }
+
+          if (${JSON.stringify(scenario.name)} === "live-updates") {
+            await requireLiveUpdatesDoNotFlash();
+          }
+
+          if (${JSON.stringify(scenario.name)} === "late-settings-fetch") {
+            await requireLateSettingsFetch();
           }
 
           if (${JSON.stringify(scenario.name)} === "photo-source-reorder") {

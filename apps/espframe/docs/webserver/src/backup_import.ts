@@ -405,7 +405,8 @@
               backupImportSummaryMessage(appliedCount, skippedCount, failedCount),
               skippedCount || failedCount ? "error" : "success"
             );
-            renderSettings();
+            if (settingsShown) refreshAllSettingsCards();
+            else renderSettings();
             backupImportSaveTasks = null;
           });
       };
