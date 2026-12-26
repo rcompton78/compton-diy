@@ -66,8 +66,9 @@ struct AppConfig {
                                         // construction rather than by an implicit priority rule (DIY-110).
     uint8_t seenToyCount      = 0;  // Highest TOY_COUNT the store page has shown the user
     uint8_t seenBlanketColorCount = 0;  // Highest BLANKET_COLOR_COUNT the store page has shown the user
-    uint16_t ownedRoomThemes   = 0;  // Store purchase: bitmask, bit N = owns room theme N (widened to
-                                      // uint16_t in DIY-90 — 9th theme needs bit 8, uint8_t was full)
+    uint32_t ownedRoomThemes   = 0;  // Store purchase: bitmask, bit N = owns room theme N (widened to
+                                      // uint16_t in DIY-90, and to uint32_t in COM-945, whose 16th theme
+                                      // filled it; saved as a plain number, so older configs still load)
     uint8_t equippedRoomTheme  = 0;  // Dressing room: index of the room theme to display
     uint8_t seenRoomThemeCount = 0;  // Highest ROOM_THEME_COUNT the store page has shown the user
     uint8_t ownedCatColors     = 0;  // Store purchase: bitmask, bit N = owns cat color N (white is free, not in this catalog)
