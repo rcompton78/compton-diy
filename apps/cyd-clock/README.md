@@ -14,7 +14,7 @@ store on January 1, but anything bought stays yours. From November 15 to Decembe
 section also sells a legendary Advent calendar: once bought, a gift icon on the clock opens a
 door a day from December 1 to 25 (points, surprise items, 50%-off coupons, jokes, ornaments for
 the tree, and on Christmas Day 100 points plus a voucher for any free item). The ornaments hang on
-the tree in the Christmas Night and Frosted Christmas Tree room themes, and on a small mantel tree that Cozy Fireplace shows in
+the tree in the Christmas Night and Frosted Christmas Tree room themes, and on a mantel tree that Cozy Fireplace shows in
 December.
 Missed doors can be opened until December 31, and it lasts one Christmas. A 50%-off coupon can
 also be added at any time of year from the hidden Admin page's Coupons page. It's all configurable from a web UI served by the device itself. A few times a year

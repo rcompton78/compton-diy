@@ -3415,13 +3415,15 @@ static void drawFrostedTreeBackground(int x, int y, int w, int h) { drawChristma
 // the top between x 10 and 160, left of the badge column (x >= 168). The rest of the wall is flat
 // bgColor, which the badge and "Zz" text erase their cells to.
 //
-// While isMantelTreeShown() (COM-883) the mantel sits lower, to fit a small tree on it in place of
-// the wreath. The bricks and stockings hang from the mantel and
+// While isMantelTreeShown() (COM-883) the mantel sits lower and the window higher (COM-944), to fit a
+// tree on the mantel in place of the wreath. The bricks and stockings hang from the mantel and
 // move with it; the firebox doesn't, so the stocking toes then overlap its flicker rect slightly.
 // That's safe only because updateCozyFireplaceAnim() repaints the whole scene clipped to that rect.
 static constexpr int FIREPLACE_Y       = ANIMAL_Y + 86;       // the *_DY values below are from here
 static constexpr int FIREPLACE_FLOOR_Y = FIREPLACE_Y + 95;   // the hearth's bottom edge
 static constexpr int FIREPLACE_MANTEL_DY = 36, FIREPLACE_MANTEL_TREE_DY = 44;
+// The window's top edge, from ANIMAL_Y. With the tree up it's as high as the garland allows.
+static constexpr int FIREPLACE_WINDOW_DY = 26, FIREPLACE_WINDOW_TREE_DY = 18;
 static constexpr int FIREPLACE_BRICK_X = 3, FIREPLACE_BRICK_W = 41;
 static constexpr int FIREBOX_X = 12, FIREBOX_W = 23;                       // x 12–34
 static constexpr int FIREBOX_DY = 60, FIREBOX_H = 32;                      // +60..+91, plus an arch above
@@ -3429,12 +3431,15 @@ static constexpr int FIREPLACE_HEARTH_DY = 92;                              // +
 // The mantel tree (COM-883), drawn only by Cozy Fireplace; Christmas Night keeps its own
 // full-size CHRISTMAS_TREE_*. MANTEL_TREE_SPOTS has one spot per Advent ornament, in rows of 1, 2
 // and 3 that don't touch each other or the star: a small light until that ornament is opened.
+// The tree fills its space (COM-944): x 0–46, with its star (tip at -19) just under the raised
+// window's sill (-24). Every ornament has at least 2 px of green around it, and the bottom row is
+// clear of the Dec 25 presents, which cover only the tree's lowest tips.
 static constexpr int MANTEL_TREE_X = FIREBOX_X + FIREBOX_W / 2;
 static constexpr ChristmasTier MANTEL_TREE_TIERS[] = {
-    {6, 19, 9}, {12, 29, 14}, {20, 40, 19},
+    {-15, 7, 14}, {-2, 24, 19}, {12, 40, 23},
 };
 static constexpr ChristmasPoint MANTEL_TREE_SPOTS[] = {
-    {23, 16}, {18, 25}, {29, 25}, {12, 36}, {23, 36}, {34, 36},
+    {23, 1}, {17, 17}, {29, 17}, {13, 34}, {23, 34}, {33, 34},
 };
 static_assert(sizeof(MANTEL_TREE_SPOTS) / sizeof(MANTEL_TREE_SPOTS[0]) == advent::ORNAMENT_COUNT,
               "one mantel tree spot per Advent ornament");
@@ -3494,14 +3499,14 @@ static void drawMantelWreath() {
     tft.fillTriangle(wx, wy + 9, wx + 5, wy + 6, wx + 5, wy + 12, C_SANTA_RED);
 }
 
-// The small tree standing on the lowered mantel (COM-883): lights, the Advent ornaments opened so
+// The tree standing on the lowered mantel (COM-883): lights, the Advent ornaments opened so
 // far, and a present on each side on Dec 25. Stays at x <= 46, left of the "Zz" column.
 static void drawMantelTree() {
     const int tx = MANTEL_TREE_X, shelfY = FIREPLACE_Y + FIREPLACE_MANTEL_TREE_DY;
     tft.fillRect(tx - 3, shelfY - 4, 7, 4, C_XMAS_GOLD);  // pot
     drawTreeTiers(tx, FIREPLACE_Y, MANTEL_TREE_TIERS);
-    tft.fillTriangle(tx, FIREPLACE_Y + 2, tx - 4, FIREPLACE_Y + 8, tx + 4, FIREPLACE_Y + 8, C_XMAS_GOLD);  // star
-    tft.fillTriangle(tx, FIREPLACE_Y + 10, tx - 4, FIREPLACE_Y + 4, tx + 4, FIREPLACE_Y + 4, C_XMAS_GOLD);
+    tft.fillTriangle(tx, FIREPLACE_Y - 19, tx - 4, FIREPLACE_Y - 13, tx + 4, FIREPLACE_Y - 13, C_XMAS_GOLD);  // star
+    tft.fillTriangle(tx, FIREPLACE_Y - 11, tx - 4, FIREPLACE_Y - 17, tx + 4, FIREPLACE_Y - 17, C_XMAS_GOLD);
     for (int k = 0; k < advent::ORNAMENT_COUNT; k++) {
         const int x = MANTEL_TREE_SPOTS[k].x, y = FIREPLACE_Y + MANTEL_TREE_SPOTS[k].dy;
         if (isAdventOrnamentHung(k)) drawAdventOrnament(tft, k, x, y, 1);
@@ -3519,9 +3524,10 @@ static void drawMantelTree() {
     }
 }
 
-// The window above the fireplace: snow falling against a night sky, and some on the sill.
-static void drawSnowyWindow() {
-    const int x = 5, y = ANIMAL_Y + 26, w = 38, h = 42;
+// The window above the fireplace, its top edge at ANIMAL_Y+windowDy: snow falling against a night
+// sky, and some on the sill.
+static void drawSnowyWindow(int windowDy) {
+    const int x = 5, y = ANIMAL_Y + windowDy, w = 38, h = 42;
     static constexpr uint8_t FLAKES[][2] = {{8, 8}, {14, 15}, {27, 7}, {30, 15}, {9, 25}, {25, 27}, {14, 31}, {31, 30}};
     tft.fillRect(x, y, w, h, C_XMAS_TRUNK);                        // frame
     tft.fillRect(x + 3, y + 3, w - 6, h - 6, C_XMAS_SKY);
@@ -3536,10 +3542,11 @@ static void drawSnowyWindow() {
  * "Cozy Fireplace" room theme (December-only legendary, COM-637): a warm red wall with a brick
  * fireplace standing on a wooden floor in the left column, its fire flickering (see
  * updateCozyFireplaceAnim()), two stockings on the mantel, a wreath and a snowy window above it
- * and a garland with berries sagging across the top of the zone. In December a small tree with the opened Advent ornaments takes the wreath's place
- * (COM-883, see isMantelTreeShown()). See the FIREPLACE_* layout comment for why everything sits
- * where it does. Uses the same setViewport/resetViewport clipping as drawStarryNightBackground(),
- * so it can draw the whole scene on every small erase.
+ * and a garland with berries sagging across the top of the zone. In December a tree with the opened
+ * Advent ornaments takes the wreath's place (COM-883, see isMantelTreeShown()) and the window sits
+ * higher. See the FIREPLACE_* layout comment for why everything sits where it does. Uses the same
+ * setViewport/resetViewport clipping as drawStarryNightBackground(), so it can draw the whole scene
+ * on every small erase.
  *
  * @param x Left edge of the rect to repaint.
  * @param y Top edge of the rect to repaint (already clamped to the animal zone).
@@ -3559,7 +3566,8 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
     }
     tft.fillRect(0, FIREPLACE_FLOOR_Y - 5, 240, 5, C_XMAS_TRUNK);
 
-    drawSnowyWindow();
+    const bool tree = isMantelTreeShown();
+    drawSnowyWindow(tree ? FIREPLACE_WINDOW_TREE_DY : FIREPLACE_WINDOW_DY);
 
     // Garland: a thick green swag from x=10 to x=160 with red berries at every other joint.
     {
@@ -3576,7 +3584,6 @@ static void drawCozyFireplaceBackground(int x, int y, int w, int h) {
         }
     }
 
-    const bool tree = isMantelTreeShown();
     const int mantelDy = tree ? FIREPLACE_MANTEL_TREE_DY : FIREPLACE_MANTEL_DY;
     if (tree) drawMantelTree();
     else drawMantelWreath();

@@ -1421,6 +1421,24 @@ host.
 - **Flash** (against master 99dbf70): `cyd` 1,236,121 → 1,236,673 B (+552 B, 94.4%),
   `freenove-s3` 1,189,745 → 1,190,309 B (+564 B, 35.6%).
 
+## Cozy Fireplace: Bigger Mantel Tree (COM-944, 2026-12-26)
+
+The mantel tree now fills its space: 63 px from the star's tip to the shelf (was 42) and 47 px wide
+(was 39). All six ornaments did fit on the old tree, but the candy cane, blue ball and gingerbread
+sat right on its edge.
+
+- **Art** (`MANTEL_TREE_TIERS`, `MANTEL_TREE_SPOTS`): every ornament now has at least 2 px of green
+  around it. The tree spans x 0-46, the whole column left of the "Zz". The Dec 25 presents cover only
+  its lowest tips, never an ornament.
+- **Window**: 8 px higher while the tree is up (`FIREPLACE_WINDOW_TREE_DY`), which leaves 4 px between
+  its sill and the star. With the wreath it stays where it was.
+- **Checked on the host**, by compiling the firmware's own drawing code: Christmas Night, the Frosted
+  Christmas Tree and the wreath version are pixel-identical to before, and 6,000 random partial
+  redraws plus the fire's flicker leave no stray pixels.
+- **On a clock**: flashed to a `cyd` board, which boots and runs normally.
+- **Flash** (against master 220f4b7): `cyd` 1,236,673 → 1,236,685 B (+12 B, 94.4%),
+  `freenove-s3` 1,190,309 → 1,190,321 B (+12 B, 35.6%).
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`
