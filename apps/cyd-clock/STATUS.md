@@ -1398,6 +1398,29 @@ drawing code on the host.
   `freenove-s3` 1,191,657 → 1,189,745 B (-1,912 B, 35.6%). Font 6 stays: the Advent calendar's
   reveal card uses it.
 
+## Frosted Christmas Tree (COM-945, 2026-12-25)
+
+A second December-only room theme: Christmas Night's scene with blue-green needles and snow on the
+tree's branches. Picked from three mockups drawn by compiling the firmware's own drawing code on the
+host.
+
+- **Item**: `frosted_tree`, legendary (350), `ROOM_THEME_IDX_FROSTED_TREE` = 15, in
+  `CHRISTMAS_STORE_ITEMS[]`, so it's sold only while `isChristmasStoreOpen()` and kept all year. Not
+  in the Christmas Bundle. It's separate from the cost-0 `christmas_night`, which the theme week
+  still lends and takes back.
+- **Art**: both themes draw through `drawChristmasTreeScene()`. The snow (`drawTreeSnow()`) goes on
+  after the tiers and before the bulbs, star and ornaments, a pixel clear of every bulb. Only the
+  red ball and the bell touch it, and they're drawn on top. Opened Advent ornaments and the Dec 25
+  presents show as on Christmas Night.
+- **Bitmask**: this is the 16th room theme, so `ownedRoomThemes` is now `uint32_t` (room for 32).
+  It's saved as a plain number, so older configs and backups load unchanged.
+- **Checked on the host**: Christmas Night is pixel-identical to before, the new scene matches the
+  chosen mockup, and 3,000 random partial redraws of each leave no stray pixels.
+- **Not yet checked on a clock**: how the colours look on the panel, buying it, and it still being
+  owned after a reboot.
+- **Flash** (against master 99dbf70): `cyd` 1,236,121 → 1,236,665 B (+544 B, 94.4%),
+  `freenove-s3` 1,189,745 → 1,190,301 B (+556 B, 35.6%).
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`

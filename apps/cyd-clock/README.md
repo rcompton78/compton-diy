@@ -7,13 +7,14 @@ includes a virtual pet cat you look after with the four buttons along the bottom
 gamified points/levels and a cosmetics store (colors, hats, glasses, chest badges, stuffies,
 toys, room themes, plus a few pricey legendary items like a Sorting Hat, Hogwarts and Gryffindor chest badges, a Hogwarts at Night room theme, and a Haunted Pumpkin
 Patch room theme that's only sold in October but stays yours all year once bought). Every December
-the store also opens a Christmas section with a legendary Cozy Fireplace room theme, Reindeer
-Antlers, Candy Cane Glasses, a Reindeer stuffy and a Christmas Bundle of all four; they leave the
+the store also opens a Christmas section with two legendary room themes (Cozy Fireplace and a
+snowy Frosted Christmas Tree), Reindeer
+Antlers, Candy Cane Glasses, a Reindeer stuffy and a Christmas Bundle of all but the tree; they leave the
 store on January 1, but anything bought stays yours. From November 15 to December 24 that
 section also sells a legendary Advent calendar: once bought, a gift icon on the clock opens a
 door a day from December 1 to 25 (points, surprise items, 50%-off coupons, jokes, ornaments for
 the tree, and on Christmas Day 100 points plus a voucher for any free item). The ornaments hang on
-the tree in the Christmas Night room theme, and on a small mantel tree that Cozy Fireplace shows in
+the tree in the Christmas Night and Frosted Christmas Tree room themes, and on a small mantel tree that Cozy Fireplace shows in
 December.
 Missed doors can be opened until December 31, and it lasts one Christmas. A 50%-off coupon can
 also be added at any time of year from the hidden Admin page's Coupons page. It's all configurable from a web UI served by the device itself. A few times a year

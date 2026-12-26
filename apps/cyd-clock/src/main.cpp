@@ -222,6 +222,9 @@ static constexpr uint16_t C_XMAS_SNOW       = 0xEF9F;  // the mound under the tr
 static constexpr uint16_t C_XMAS_DRIFT      = 0x5B72;  // snowy ground at dusk (~#5a6e94)
 static constexpr uint16_t C_XMAS_TREE       = 0x1BC6;  // tree and tree-lens green (~#1f7a30)
 static constexpr uint16_t C_XMAS_TREE_DARK  = 0x12C5;  // shaded tree tiers (~#145a28)
+static constexpr uint16_t C_XMAS_FROST      = 0x4D13;  // Frosted Christmas Tree's blue-green needles (~#4aa09c)
+static constexpr uint16_t C_XMAS_FROST_DARK = 0x2C0D;  // the same, shaded side (~#29826b)
+static constexpr uint16_t C_XMAS_SNOW_SHADE = 0xAE5C;  // shaded edge of the snow on its branches (~#adcae6)
 static constexpr uint16_t C_XMAS_TRUNK      = 0x69E3;  // tree trunk (~#6b3e1e)
 static constexpr uint16_t C_XMAS_GOLD       = 0xFEA0;  // tree-top star, tree-glasses stars and arms (~#ffd400)
 static constexpr uint16_t C_XMAS_WIRE       = 0x2204;  // light-string wire (~#204020)
@@ -711,6 +714,10 @@ static void drawPumpkinPatchBackground(int x, int y, int w, int h);
 // further below alongside drawPumpkinPatchBackground().
 static void drawChristmasNightBackground(int x, int y, int w, int h);
 
+// Forward declaration: December-only legendary (COM-945) "Frosted Christmas Tree" backdrop, the
+// Christmas Night scene with snow on a frosted tree, defined alongside it.
+static void drawFrostedTreeBackground(int x, int y, int w, int h);
+
 // Forward declaration: December-only legendary (COM-637) "Cozy Fireplace" backdrop (brick
 // fireplace with a flickering fire, stockings, a wreath and a garland), defined further below
 // alongside drawChristmasNightBackground().
@@ -759,9 +766,12 @@ static constexpr RoomTheme ROOM_THEMES[] = {
     {"christmas_night", "Christmas Night", 0, C_XMAS_SKY, drawChristmasNightBackground, nullptr},  // Christmas (COM-636): tree + lights + snow — label stays white
     // Legendary, sold only in December (COM-637, see CHRISTMAS_STORE_ITEMS[]); owners keep it all year.
     {"cozy_fireplace", "Cozy Fireplace", STORE_COST_LEGENDARY, C_FIREPLACE_WALL, drawCozyFireplaceBackground, "#FF8A3C"},  // brick fireplace + fire + stockings, ember-orange label
+    // Legendary, sold only in December like Cozy Fireplace (COM-945). Its own entry, so the Christmas
+    // theme week lending and taking back Christmas Night never touches it.
+    {"frosted_tree", "Frosted Christmas Tree", STORE_COST_LEGENDARY, C_XMAS_SKY, drawFrostedTreeBackground, "#8FD8D2"},  // Christmas Night's scene with a snowy tree, frost-teal label
 };
 static constexpr int ROOM_THEME_COUNT = sizeof(ROOM_THEMES) / sizeof(ROOM_THEMES[0]);
-static_assert(ROOM_THEME_COUNT <= 16, "ownedRoomThemes bitmask is uint16_t");
+static_assert(ROOM_THEME_COUNT <= 32, "ownedRoomThemes bitmask is uint32_t");
 // Catalog index of each theme-week-exclusive room theme. Fixed, not derived from the catalog
 // size, since a store-purchasable theme (Hogwarts at Night, COM-378) now sits after them.
 static constexpr int ROOM_THEME_IDX_BIRTHDAY       = 9;
@@ -770,8 +780,10 @@ static constexpr int ROOM_THEME_IDX_HOGWARTS_NIGHT = 11;
 static constexpr int ROOM_THEME_IDX_PUMPKIN_PATCH  = 12;
 static constexpr int ROOM_THEME_IDX_CHRISTMAS      = 13;
 static constexpr int ROOM_THEME_IDX_COZY_FIREPLACE = 14;  // December-only store item (COM-637)
-static_assert(ROOM_THEME_COUNT > ROOM_THEME_IDX_COZY_FIREPLACE, "room theme indices out of range");
-static_assert(ROOM_THEMES[ROOM_THEME_IDX_COZY_FIREPLACE].cost > 0, "a Christmas store item must be priced");
+static constexpr int ROOM_THEME_IDX_FROSTED_TREE   = 15;  // December-only store item (COM-945)
+static_assert(ROOM_THEME_COUNT > ROOM_THEME_IDX_FROSTED_TREE, "room theme indices out of range");
+static_assert(ROOM_THEMES[ROOM_THEME_IDX_COZY_FIREPLACE].cost > 0 && ROOM_THEMES[ROOM_THEME_IDX_FROSTED_TREE].cost > 0,
+              "a Christmas store item must be priced");
 static_assert(ROOM_THEMES[ROOM_THEME_IDX_BIRTHDAY].cost == 0 && ROOM_THEMES[ROOM_THEME_IDX_HAUNTED_NIGHT].cost == 0 &&
               ROOM_THEMES[ROOM_THEME_IDX_CHRISTMAS].cost == 0,
               "theme-week exclusives must be cost 0, or isStoreRoomTheme() would put them in the store");
@@ -1582,7 +1594,7 @@ static int equippedStuffyRightIndex() {
 
 // Same resolution logic as equippedBlanketIndex(), for the room theme catalog.
 static int equippedRoomThemeIndex() {
-    uint16_t owned = configMgr.config().ownedRoomThemes;
+    uint32_t owned = configMgr.config().ownedRoomThemes;
     if (owned == 0) return -1;
     uint8_t eq = configMgr.config().equippedRoomTheme;
     if (eq == EQUIP_NONE) return -1;  // user explicitly unequipped
@@ -3244,14 +3256,53 @@ static bool isAdventOrnamentHung(int k) {
 }
 
 // A tree's stacked tiers, centred at x=tx with their dy values from topY, each with its right half
-// shaded. Shared by Christmas Night's tree and Cozy Fireplace's mantel tree.
+// shaded. Shared by Christmas Night's tree (plain or frosted) and Cozy Fireplace's mantel tree.
 template <size_t N>
-static void drawTreeTiers(int tx, int topY, const ChristmasTier (&tiers)[N]) {
+static void drawTreeTiers(int tx, int topY, const ChristmasTier (&tiers)[N],
+                          uint16_t lit = C_XMAS_TREE, uint16_t shaded = C_XMAS_TREE_DARK) {
     for (const ChristmasTier& t : tiers) {
         int ay = topY + t.apexDy, by = topY + t.baseDy;
-        tft.fillTriangle(tx, ay, tx - t.halfW, by, tx + t.halfW, by, C_XMAS_TREE);
-        tft.fillTriangle(tx, ay, tx, by, tx + t.halfW, by, C_XMAS_TREE_DARK);
+        tft.fillTriangle(tx, ay, tx - t.halfW, by, tx + t.halfW, by, lit);
+        tft.fillTriangle(tx, ay, tx, by, tx + t.halfW, by, shaded);
     }
+}
+
+// Snow on the Frosted Christmas Tree (COM-945), one entry per CHRISTMAS_TREE_TIERS tier: the first dy
+// with snow on its left and right slopes, and a run of left-slope rows to skip. The starts and gaps
+// keep the snow a pixel clear of every CHRISTMAS_TREE_BULBS bulb and of all the ADVENT_TREE_ORNAMENTS
+// except the red ball and the bell, which hang over a branch's edge and are drawn on top of it.
+struct TreeSnow { int8_t leftDy, rightDy, gapFrom, gapTo; };
+static constexpr TreeSnow FROSTED_TREE_SNOW[] = {{17, 17, 0, 0}, {42, 42, 46, 50}, {65, 67, 68, 72}};
+static_assert(sizeof(FROSTED_TREE_SNOW) / sizeof(FROSTED_TREE_SNOW[0]) ==
+              sizeof(CHRISTMAS_TREE_TIERS) / sizeof(CHRISTMAS_TREE_TIERS[0]), "one snow entry per tree tier");
+// Loose flecks of snow among the needles, clear of the same bulbs and ornaments.
+static constexpr ChristmasPoint FROSTED_TREE_FLECKS[] = {
+    {26, 34}, {31, 48}, {17, 54}, {30, 57}, {26, 66}, {31, 72}, {12, 78}, {25, 79}, {38, 79}, {33, 77},
+};
+
+// Lays snow along the full-size tree's branches, gathering on their tips. Drawn after the tiers and
+// before the bulbs, star and ornaments, so it can't hide them. Stays at x <= 46 like the tree.
+static void drawTreeSnow() {
+    const int tx = CHRISTMAS_TREE_X;
+    const TreeSnow* snow = FROSTED_TREE_SNOW;
+    for (const ChristmasTier& t : CHRISTMAS_TREE_TIERS) {
+        for (int dy = snow->leftDy; dy <= t.baseDy; dy++) {
+            int y = CHRISTMAS_TREE_Y + dy;
+            int e = t.halfW * (dy - t.apexDy) / (t.baseDy - t.apexDy);  // the slope's distance from tx
+            int up = t.baseDy - dy;
+            int w = up < 4 ? 5 - up % 2 : 2;  // ragged clumps on the tips
+            if (dy < snow->gapFrom || dy > snow->gapTo) tft.drawFastHLine(tx - e, y, w, C_XMAS_SNOW);
+            if (dy >= snow->rightDy) {
+                tft.drawFastHLine(tx + e - w + 1, y, w - 1, C_XMAS_SNOW);
+                tft.drawPixel(tx + e, y, C_XMAS_SNOW_SHADE);
+            }
+        }
+        // The clumps sag a pixel below the tips.
+        tft.drawFastHLine(tx - t.halfW + 1, CHRISTMAS_TREE_Y + t.baseDy + 1, 3, C_XMAS_SNOW);
+        tft.drawFastHLine(tx + t.halfW - 3, CHRISTMAS_TREE_Y + t.baseDy + 1, 3, C_XMAS_SNOW_SHADE);
+        snow++;
+    }
+    for (const ChristmasPoint& f : FROSTED_TREE_FLECKS) tft.drawPixel(f.x, CHRISTMAS_TREE_Y + f.dy, TFT_WHITE);
 }
 
 // Snowflakes: x, dy from ANIMAL_Y, and whether it's a big 5x5 one (else a 3x3 one). Placed only in
@@ -3265,8 +3316,9 @@ static constexpr ChristmasFlake CHRISTMAS_FLAKES[] = {
 };
 
 /**
- * "Christmas Night" room theme (theme-week exclusive, COM-636), only owned while the Christmas
- * theme week is applied. It draws a navy night sky with static snowflakes, a string of coloured
+ * The scene behind both full-size Christmas tree room themes: "Christmas Night" (theme-week
+ * exclusive, COM-636), only owned while the Christmas theme week is applied, and the "Frosted
+ * Christmas Tree" (COM-945), sold in December and kept all year. It draws a navy night sky with static snowflakes, a string of coloured
  * lights hanging across the top, and a lit tree with a gold star standing on snowy ground in the
  * left column. On Dec 25 (or in the admin Preview mode) presents sit at the foot of the tree; like
  * Halloween's ghost they're plain backdrop art, and checkThemeWeekTransition() repaints the
@@ -3277,8 +3329,9 @@ static constexpr ChristmasFlake CHRISTMAS_FLAKES[] = {
  * @param y Top edge of the rect to repaint (already clamped to the animal zone).
  * @param w Width of the rect.
  * @param h Height of the rect.
+ * @param frosted Whether the tree has frosted blue-green needles and snow on its branches.
  */
-static void drawChristmasNightBackground(int x, int y, int w, int h) {
+static void drawChristmasTreeScene(int x, int y, int w, int h, bool frosted) {
     tft.setViewport(x, y, w, h, false);
     tft.fillRect(x, y, w, h, C_XMAS_SKY);
 
@@ -3314,7 +3367,12 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
     // Tree: trunk, then each tier with its right half shaded, then the bulbs and the star.
     const int tx = CHRISTMAS_TREE_X;
     tft.fillRect(tx - 3, CHRISTMAS_TREE_Y + 82, 7, 9, C_XMAS_TRUNK);
-    drawTreeTiers(tx, CHRISTMAS_TREE_Y, CHRISTMAS_TREE_TIERS);
+    if (frosted) {
+        drawTreeTiers(tx, CHRISTMAS_TREE_Y, CHRISTMAS_TREE_TIERS, C_XMAS_FROST, C_XMAS_FROST_DARK);
+        drawTreeSnow();
+    } else {
+        drawTreeTiers(tx, CHRISTMAS_TREE_Y, CHRISTMAS_TREE_TIERS);
+    }
     int n = 0;
     for (const ChristmasPoint& b : CHRISTMAS_TREE_BULBS) {
         tft.fillCircle(b.x, CHRISTMAS_TREE_Y + b.dy, 1, CHRISTMAS_BULB_COLORS[n++ % 4]);
@@ -3347,6 +3405,9 @@ static void drawChristmasNightBackground(int x, int y, int w, int h) {
 
     tft.resetViewport();
 }
+
+static void drawChristmasNightBackground(int x, int y, int w, int h) { drawChristmasTreeScene(x, y, w, h, false); }
+static void drawFrostedTreeBackground(int x, int y, int w, int h) { drawChristmasTreeScene(x, y, w, h, true); }
 
 // Cozy Fireplace (COM-637) layout. The fireplace stands on the floor in the left column (x 0–46),
 // with a snowy window above it: left of the boredom "Zz" column (x 48–70) and of the cat's clear
@@ -4083,10 +4144,11 @@ static void drawSaleFlash() {
     tft.drawString(label, 234 - w, ANIMAL_Y + LEVEL_BADGE_H + 22, 2);
 }
 
-// Name label colour: lighter on the two themes whose floor is too close to C_DIM to read against.
+// Name label colour: lighter on the themes whose floor is too close to C_DIM to read against.
 static uint16_t nameLabelColor() {
     int theme = equippedRoomThemeIndex();
-    return (theme == ROOM_THEME_IDX_COZY_FIREPLACE || theme == ROOM_THEME_IDX_CHRISTMAS) ? TFT_WHITE : C_DIM;
+    return (theme == ROOM_THEME_IDX_COZY_FIREPLACE || theme == ROOM_THEME_IDX_CHRISTMAS ||
+            theme == ROOM_THEME_IDX_FROSTED_TREE) ? TFT_WHITE : C_DIM;
 }
 
 static void drawAnimal() {
@@ -5257,8 +5319,9 @@ static void checkThemeWeekTransition() {
         ghostShown = ghost;
         if (equippedRoomThemeIndex() == ROOM_THEME_IDX_HAUNTED_NIGHT) dirty.animalBg = true;
     }
-    // The two backdrops with a tree, both of which show the presents and the Advent ornaments.
+    // The backdrops with a tree, all of which show the presents and the Advent ornaments.
     const bool christmasTreeTheme = equippedRoomThemeIndex() == ROOM_THEME_IDX_CHRISTMAS ||
+                                    equippedRoomThemeIndex() == ROOM_THEME_IDX_FROSTED_TREE ||
                                     equippedRoomThemeIndex() == ROOM_THEME_IDX_COZY_FIREPLACE;
     static bool presentsShown = false;
     bool presents = isChristmasPresentsShown();
@@ -6360,7 +6423,7 @@ static CatalogEntry catalogEntry(ItemCategory cat, int i) {
     }
 }
 
-// The December-only Christmas store items (COM-637): a catalog entry in each of four catalogs,
+// The December-only Christmas store items (COM-637, COM-945): entries in four of the catalogs,
 // sold only while isChristmasStoreOpen() and kept all year once bought, the same model as Haunted
 // Pumpkin Patch. The Christmas section lists them in this order, followed by the Christmas Bundle.
 struct CatalogRef {
@@ -6369,6 +6432,7 @@ struct CatalogRef {
 };
 static constexpr CatalogRef CHRISTMAS_STORE_ITEMS[] = {
     {ITEM_ROOM_THEME, ROOM_THEME_IDX_COZY_FIREPLACE},
+    {ITEM_ROOM_THEME, ROOM_THEME_IDX_FROSTED_TREE},
     {ITEM_ACCESSORY,  ACCESSORY_IDX_REINDEER_ANTLERS},
     {ITEM_GLASSES,    GLASSES_IDX_CANDY_CANE},
     {ITEM_STUFFY,     STUFFY_IDX_REINDEER},
@@ -6450,7 +6514,7 @@ static uint8_t& storeSeenCount(ItemCategory cat) {
 }
 
 // The category's owned bitmask from ConfigManager, widened to 32 bits (the fields are a mix
-// of uint8_t and uint16_t).
+// of uint8_t, uint16_t and uint32_t).
 static uint32_t ownedItems(ItemCategory cat) {
     const AppConfig& c = configMgr.config();
     switch (cat) {
@@ -7918,7 +7982,7 @@ static void handleConfigAdventDayPost() {
  * POST /config/admin/themeweek/advent-reset: shuts every Advent door again and forgets the gift
  * record, and with `ownership` also un-buys this year's calendar. For testing: rewards already
  * granted (points, items, coupons, vouchers) are kept. Repaints the backdrop, since opened
- * ornaments hang on the Christmas Night and Cozy Fireplace trees.
+ * ornaments hang on the Christmas Night, Frosted Christmas Tree and Cozy Fireplace trees.
  */
 static void handleConfigAdventResetPost() {
     AppConfig& c = configMgr.config();
