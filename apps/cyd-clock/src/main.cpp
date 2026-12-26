@@ -3219,7 +3219,7 @@ static void updatePumpkinPatchAnim(unsigned long now) {
 }
 
 // Defined in the Theme weeks section below (it needs flashSaleNow()); declared here so
-// drawChristmasNightBackground() can decide whether to add the Dec 25 presents.
+// drawChristmasTreeScene() can decide whether to add the Dec 25 presents.
 static bool isChristmasPresentsShown();
 
 // Christmas Night (COM-636) tree, centred at x=CHRISTMAS_TREE_X in the left column. Three stacked
@@ -5070,10 +5070,10 @@ static bool isChristmasWeekActive() {
 }
 
 /**
- * Whether the Christmas Night backdrop should include the presents under the tree: on Dec 25 in
+ * Whether the backdrops with a Christmas tree should include the presents beside it: on Dec 25 in
  * Auto mode, or at any time in Preview mode, like isHalloweenGhostShown().
  *
- * @return true when drawChristmasNightBackground() and drawMantelTree() should draw the presents.
+ * @return true when drawChristmasTreeScene() and drawMantelTree() should draw the presents.
  */
 static bool isChristmasPresentsShown() {
     uint8_t mode = configMgr.config().themeWeekChristmasMode;
@@ -6608,13 +6608,14 @@ static void setStoreItemOwned(ItemCategory cat, int idx, bool owned) {
 // ── Advent calendar rewards (COM-655) ─────────────────────────────────────────────────
 // What a gift door gave is kept as one byte per gift slot in adventGifts: the category in the
 // high nibble and the catalog index in the low one (0 for the right-arm slot), or 0xFF for the
-// points fallback and unopened doors. Every catalog is at most 16 entries (each owned bitmask's
-// static_assert caps it), so the index always fits.
+// points fallback and unopened doors. Entries past the low nibble's 16 (room themes can have up to
+// 32 since COM-945) are never gifts, see isAdventGiftCandidate(), so the index always fits.
 static constexpr uint8_t ADVENT_NO_GIFT = 0xFF;
+static constexpr int ADVENT_GIFT_MAX_INDEX = 0x0F;
 static_assert(ITEM_RIGHT_ARM_SLOT < 15, "an Advent gift's category must fit a nibble and not collide with 0xFF");
 
 static uint8_t packAdventGift(ItemCategory cat, int idx) {
-    return (uint8_t)((cat << 4) | (cat == ITEM_RIGHT_ARM_SLOT ? 0 : (idx & 0x0F)));
+    return (uint8_t)((cat << 4) | (cat == ITEM_RIGHT_ARM_SLOT ? 0 : (idx & ADVENT_GIFT_MAX_INDEX)));
 }
 
 static uint8_t adventGiftByte(int slot) {
@@ -6628,9 +6629,9 @@ static void setAdventGiftByte(int slot, uint8_t b) {
 
 // Whether a gift door could give entry `i` of `cat` right now: a store item that's sold right now
 // (isStoreItem(): never a theme-week exclusive, and seasonal items only in season), below the
-// legendary price, whose first copy isn't owned.
+// legendary price, whose first copy isn't owned and whose index fits the gift record.
 static bool isAdventGiftCandidate(ItemCategory cat, int i) {
-    return isStoreItem(cat, i) && storeItemCost(cat, i) < STORE_COST_LEGENDARY && !storeItemOwned(cat, i);
+    return i <= ADVENT_GIFT_MAX_INDEX && isStoreItem(cat, i) && storeItemCost(cat, i) < STORE_COST_LEGENDARY && !storeItemOwned(cat, i);
 }
 
 /**
@@ -6671,7 +6672,7 @@ static const char* adventGiftLabel(int slot) {
     uint8_t b = adventGiftByte(slot);
     if (b == ADVENT_NO_GIFT) return nullptr;
     ItemCategory cat = (ItemCategory)(b >> 4);
-    int idx = b & 0x0F;
+    int idx = b & ADVENT_GIFT_MAX_INDEX;
     if (cat == ITEM_RIGHT_ARM_SLOT) return "Right Arm Slot";
     if (cat >= ITEM_CATEGORY_COUNT || idx >= ITEM_CATALOG_COUNTS[cat]) return nullptr;
     static char buf[40];

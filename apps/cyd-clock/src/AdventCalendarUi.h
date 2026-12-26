@@ -5,7 +5,7 @@
 // The Advent calendar's on-device screen (COM-655): a full-screen takeover with a garland, a 5×5
 // grid of doors, a door-opening animation and a reveal card. It also owns the calendar's art
 // (ornaments, the present, the star), which main.cpp reuses for the room's gift icon and the
-// ornaments on the Christmas Night and Cozy Fireplace trees.
+// ornaments on the Christmas Night, Frosted Christmas Tree and Cozy Fireplace trees.
 //
 // It never reaches into main.cpp: everything it needs to know or change goes through the
 // AdventUiHost callbacks, so main.cpp keeps ownership of config, saving and rewards. Like the

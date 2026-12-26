@@ -1418,8 +1418,8 @@ host.
   chosen mockup, and 3,000 random partial redraws of each leave no stray pixels.
 - **Not yet checked on a clock**: how the colours look on the panel, buying it, and it still being
   owned after a reboot.
-- **Flash** (against master 99dbf70): `cyd` 1,236,121 → 1,236,665 B (+544 B, 94.4%),
-  `freenove-s3` 1,189,745 → 1,190,301 B (+556 B, 35.6%).
+- **Flash** (against master 99dbf70): `cyd` 1,236,121 → 1,236,673 B (+552 B, 94.4%),
+  `freenove-s3` 1,189,745 → 1,190,309 B (+564 B, 35.6%).
 
 ## Branch & Files
 
