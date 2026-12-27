@@ -87,7 +87,8 @@ static constexpr uint32_t STORE_COST_HOCKEY_STICK = 100;
 static constexpr uint32_t STORE_COST_MAGIC_WAND = 100;
 // December-only Christmas items (COM-637), priced like their everyday counterparts: the antlers
 // sit with the toys (real art, not a recolor), the reindeer with the premium Snowman/Penguin tier.
-// Cozy Fireplace uses STORE_COST_LEGENDARY and Candy Cane Glasses STORE_COST_ACCESSORY_GLASSES.
+// Cozy Fireplace and the Frosted Christmas Tree use STORE_COST_LEGENDARY; Candy Cane Glasses and
+// Frosted Tree Sunglasses use STORE_COST_ACCESSORY_GLASSES.
 static constexpr uint32_t STORE_COST_REINDEER_ANTLERS = 100;
 static constexpr uint32_t STORE_COST_REINDEER = 150;
 // Legendary tier (COM-382): the top-of-store price shared by every legendary item (COM-375 to
