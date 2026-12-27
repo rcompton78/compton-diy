@@ -8,9 +8,9 @@ gamified points/levels and a cosmetics store (colors, hats, glasses, chest badge
 toys, room themes, plus a few pricey legendary items like a Sorting Hat, Hogwarts and Gryffindor chest badges, a Hogwarts at Night room theme, and a Haunted Pumpkin
 Patch room theme that's only sold in October but stays yours all year once bought). Every December
 the store also opens a Christmas section with two legendary room themes (Cozy Fireplace and a
-snowy Frosted Christmas Tree), Reindeer
-Antlers, Candy Cane Glasses, a Reindeer stuffy and a Christmas Bundle of all but the tree; they leave the
-store on January 1, but anything bought stays yours. From November 15 to December 24 that
+snowy Frosted Christmas Tree), Reindeer Antlers, Candy Cane Glasses, Frosted Tree Sunglasses, a
+Reindeer stuffy and a Christmas Bundle of all but the frosted tree and its sunglasses; they leave
+the store on January 1, but anything bought stays yours. From November 15 to December 24 that
 section also sells a legendary Advent calendar: once bought, a gift icon on the clock opens a
 door a day from December 1 to 25 (points, surprise items, 50%-off coupons, jokes, ornaments for
 the tree, and on Christmas Day 100 points plus a voucher for any free item). The ornaments hang on

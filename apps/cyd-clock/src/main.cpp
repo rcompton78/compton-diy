@@ -87,7 +87,8 @@ static constexpr uint32_t STORE_COST_HOCKEY_STICK = 100;
 static constexpr uint32_t STORE_COST_MAGIC_WAND = 100;
 // December-only Christmas items (COM-637), priced like their everyday counterparts: the antlers
 // sit with the toys (real art, not a recolor), the reindeer with the premium Snowman/Penguin tier.
-// Cozy Fireplace uses STORE_COST_LEGENDARY and Candy Cane Glasses STORE_COST_ACCESSORY_GLASSES.
+// Cozy Fireplace and the Frosted Christmas Tree use STORE_COST_LEGENDARY; Candy Cane Glasses and
+// Frosted Tree Sunglasses use STORE_COST_ACCESSORY_GLASSES.
 static constexpr uint32_t STORE_COST_REINDEER_ANTLERS = 100;
 static constexpr uint32_t STORE_COST_REINDEER = 150;
 // Legendary tier (COM-382): the top-of-store price shared by every legendary item (COM-375 to
@@ -222,7 +223,7 @@ static constexpr uint16_t C_XMAS_SNOW       = 0xEF9F;  // the mound under the tr
 static constexpr uint16_t C_XMAS_DRIFT      = 0x5B72;  // snowy ground at dusk (~#5a6e94)
 static constexpr uint16_t C_XMAS_TREE       = 0x1BC6;  // tree and tree-lens green (~#1f7a30)
 static constexpr uint16_t C_XMAS_TREE_DARK  = 0x12C5;  // shaded tree tiers (~#145a28)
-static constexpr uint16_t C_XMAS_FROST      = 0x4D13;  // Frosted Christmas Tree's blue-green needles (~#4aa09c)
+static constexpr uint16_t C_XMAS_FROST      = 0x4D13;  // Frosted Christmas Tree's and tree sunglasses' blue-green needles (~#4aa09c)
 static constexpr uint16_t C_XMAS_FROST_DARK = 0x2C0D;  // the same, shaded side (~#29826b)
 static constexpr uint16_t C_XMAS_SNOW_SHADE = 0xAE5C;  // shaded edge of the snow on its branches (~#adcae6)
 static constexpr uint16_t C_XMAS_TRUNK      = 0x69E3;  // tree trunk (~#6b3e1e)
@@ -470,6 +471,7 @@ static void drawBalloonSunglasses(int cx, int cy);
 static void drawCandyCornSunglasses(int cx, int cy);
 static void drawChristmasTreeGlasses(int cx, int cy);
 static void drawCandyCaneGlasses(int cx, int cy);
+static void drawFrostedTreeSunglasses(int cx, int cy);
 
 // Glasses catalog — a separate accessory slot from ACCESSORIES[] (own store section, own
 // dressing-room control, own owned/equipped bitmask), even though the struct shape and
@@ -494,16 +496,19 @@ static constexpr Glasses GLASSES[] = {
     // December-only store item (COM-637), appended after the theme-week block (index-keyed
     // bitmask: never insert, only append). See CHRISTMAS_STORE_ITEMS[].
     {"candy_cane_glasses", "Candy Cane Glasses", STORE_COST_ACCESSORY_GLASSES, "#FF5050", drawCandyCaneGlasses},
+    // December-only as well (COM-946), matching the Frosted Christmas Tree backdrop.
+    {"frosted_tree_sunglasses", "Frosted Tree Sunglasses", STORE_COST_ACCESSORY_GLASSES, "#8FD8D2", drawFrostedTreeSunglasses},
 };
 static constexpr int GLASSES_COUNT = sizeof(GLASSES) / sizeof(GLASSES[0]);
 static_assert(GLASSES_COUNT <= 8, "ownedGlasses bitmask is uint8_t");
-// Catalog index of each theme-week-exclusive pair, and of the December-only Candy Cane Glasses.
+// Catalog index of each theme-week-exclusive pair, and of the December-only store pairs.
 // Fixed, not derived from the catalog size, since a store entry now sits after the exclusives.
 static constexpr int GLASSES_IDX_BALLOON        = 1;
 static constexpr int GLASSES_IDX_CANDY_CORN     = 2;
 static constexpr int GLASSES_IDX_CHRISTMAS_TREE = 3;
 static constexpr int GLASSES_IDX_CANDY_CANE     = 4;
-static_assert(GLASSES_COUNT > GLASSES_IDX_CANDY_CANE, "glasses indices out of range");
+static constexpr int GLASSES_IDX_FROSTED_TREE   = 5;
+static_assert(GLASSES_COUNT > GLASSES_IDX_FROSTED_TREE, "glasses indices out of range");
 static_assert(GLASSES[GLASSES_IDX_BALLOON].cost == 0 && GLASSES[GLASSES_IDX_CANDY_CORN].cost == 0 &&
               GLASSES[GLASSES_IDX_CHRISTMAS_TREE].cost == 0,
               "theme-week exclusives must be cost 0, or isStoreGlasses() would put them in the store");
@@ -1209,6 +1214,22 @@ static void drawCandyCornSunglasses(int cx, int cy) {
     }
 }
 
+// The gold star on top of a tree lens, shared by drawChristmasTreeLens() and drawFrostedTreeLens().
+static void drawTreeLensStar(int lx, int cy) {
+    tft.drawFastHLine(lx - 2, cy - 56, 5, C_XMAS_GOLD);
+    tft.drawFastVLine(lx, cy - 58, 5, C_XMAS_GOLD);
+    tft.drawPixel(lx, cy - 56, TFT_WHITE);
+}
+
+// The bridge and temple arms of both tree-shaped pairs, in one color.
+static void drawTreeGlassesArms(int cx, int cy, uint16_t color) {
+    tft.fillRect(cx - 3, cy - 34, 6, 2, color);  // bridge
+    for (int w = -1; w <= 1; w++) {
+        tft.drawLine(cx - 24, cy - 34 + w, cx - 43, cy - 47 + w, color);
+        tft.drawLine(cx + 24, cy - 34 + w, cx + 43, cy - 47 + w, color);
+    }
+}
+
 /**
  * One Christmas-tree lens for drawChristmasTreeGlasses(): a point-up green triangle with a
  * charcoal outline, a gold star on top and four ornament dots. Flat fills only, the same
@@ -1224,9 +1245,7 @@ static void drawChristmasTreeLens(int lx, int cy) {
     tft.fillCircle(lx + 4, cy - 35, 1, C_XMAS_GOLD);
     tft.fillCircle(lx - 5, cy - 30, 1, TFT_RED);
     tft.fillCircle(lx + 6, cy - 28, 1, TFT_WHITE);
-    tft.drawFastHLine(lx - 2, cy - 56, 5, C_XMAS_GOLD);  // star
-    tft.drawFastVLine(lx, cy - 58, 5, C_XMAS_GOLD);
-    tft.drawPixel(lx, cy - 56, TFT_WHITE);
+    drawTreeLensStar(lx, cy);
 }
 
 /**
@@ -1242,11 +1261,7 @@ static void drawChristmasTreeGlasses(int cx, int cy) {
     tft.fillRect(cx - 28, cy - 50, 56, 26, catBodyColor());
     drawChristmasTreeLens(cx - 15, cy);
     drawChristmasTreeLens(cx + 15, cy);
-    tft.fillRect(cx - 3, cy - 34, 6, 2, C_XMAS_GOLD);  // bridge
-    for (int w = -1; w <= 1; w++) {
-        tft.drawLine(cx - 24, cy - 34 + w, cx - 43, cy - 47 + w, C_XMAS_GOLD);
-        tft.drawLine(cx + 24, cy - 34 + w, cx + 43, cy - 47 + w, C_XMAS_GOLD);
-    }
+    drawTreeGlassesArms(cx, cy, C_XMAS_GOLD);
 }
 
 /**
@@ -1293,6 +1308,49 @@ static void drawCandyCaneGlasses(int cx, int cy) {
         tft.fillRect(cx + side * 32 - 1, cy - 42, 3, 3, TFT_WHITE);  // white bands on each arm
         tft.fillRect(cx + side * 38 - 1, cy - 46, 3, 3, TFT_WHITE);
     }
+}
+
+/**
+ * One frosted-tree lens for drawFrostedTreeSunglasses(): drawChristmasTreeLens()'s outline and star
+ * around blue-green needles with a shaded right half, a thick border of snow and a few flecks. The
+ * charcoal outline goes on last, so the snow still has an edge on a white cat.
+ *
+ * @param lx Lens center x (the eye's x).
+ * @param cy Cat center y, including any bounce offset.
+ */
+static void drawFrostedTreeLens(int lx, int cy) {
+    static constexpr int H = 30, HALF_W = 14;
+    int top = cy - 54, base = top + H;
+    tft.fillTriangle(lx, top, lx - HALF_W, base, lx + HALF_W, base, C_XMAS_FROST);
+    tft.fillTriangle(lx, top, lx, base, lx + HALF_W, base, C_XMAS_FROST_DARK);
+    // Snow down both slopes, then a scalloped drift along the bottom.
+    for (int dy = 5; dy < H; dy++) {
+        int e = HALF_W * dy / H;  // the slope's distance from lx
+        tft.drawFastHLine(lx - e, top + dy, 3, C_XMAS_SNOW);
+        tft.drawFastHLine(lx + e - 2, top + dy, 3, C_XMAS_SNOW);
+    }
+    for (int dx = -10; dx <= 10; dx += 5) tft.fillCircle(lx + dx, base - 3, 2, C_XMAS_SNOW);
+    tft.drawTriangle(lx, top, lx - HALF_W, base, lx + HALF_W, base, C_DARK);
+    tft.drawPixel(lx, cy - 44, TFT_WHITE);  // flecks
+    tft.drawPixel(lx - 2, cy - 38, TFT_WHITE);
+    tft.drawPixel(lx + 3, cy - 34, TFT_WHITE);
+    tft.drawPixel(lx - 4, cy - 31, TFT_WHITE);
+    drawTreeLensStar(lx, cy);
+}
+
+/**
+ * Frosted Tree Sunglasses (December-only store item, COM-946): a snowy blue-green tree over each
+ * eye, matching the Frosted Christmas Tree backdrop, with a frosty bridge and temple arms. Same
+ * geometry and layering as drawChristmasTreeGlasses(), including the fur-color erase of the eye rect.
+ *
+ * @param cx Cat center x (CAT_CX).
+ * @param cy Cat center y, including any bounce offset.
+ */
+static void drawFrostedTreeSunglasses(int cx, int cy) {
+    tft.fillRect(cx - 28, cy - 50, 56, 26, catBodyColor());
+    drawFrostedTreeLens(cx - 15, cy);
+    drawFrostedTreeLens(cx + 15, cy);
+    drawTreeGlassesArms(cx, cy, C_XMAS_FROST);
 }
 
 // Top edge of the chest badge (COM-382), relative to the cat's center y. Shared by
@@ -6430,7 +6488,7 @@ static CatalogEntry catalogEntry(ItemCategory cat, int i) {
     }
 }
 
-// The December-only Christmas store items (COM-637, COM-945): entries in four of the catalogs,
+// The December-only Christmas store items (COM-637, COM-945, COM-946): entries in four of the catalogs,
 // sold only while isChristmasStoreOpen() and kept all year once bought, the same model as Haunted
 // Pumpkin Patch. The Christmas section lists them in this order, followed by the Christmas Bundle.
 struct CatalogRef {
@@ -6442,6 +6500,7 @@ static constexpr CatalogRef CHRISTMAS_STORE_ITEMS[] = {
     {ITEM_ROOM_THEME, ROOM_THEME_IDX_FROSTED_TREE},
     {ITEM_ACCESSORY,  ACCESSORY_IDX_REINDEER_ANTLERS},
     {ITEM_GLASSES,    GLASSES_IDX_CANDY_CANE},
+    {ITEM_GLASSES,    GLASSES_IDX_FROSTED_TREE},
     {ITEM_STUFFY,     STUFFY_IDX_REINDEER},
 };
 
