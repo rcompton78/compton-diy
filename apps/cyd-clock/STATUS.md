@@ -1439,6 +1439,24 @@ sat right on its edge.
 - **Flash** (against master 220f4b7): `cyd` 1,236,673 → 1,236,685 B (+12 B, 94.4%),
   `freenove-s3` 1,190,309 → 1,190,321 B (+12 B, 35.6%).
 
+## Frosted Tree Sunglasses (COM-946, 2026-12-26)
+
+December-only glasses to match the Frosted Christmas Tree backdrop: a snow-edged blue-green tree
+over each eye. Picked from three mockups drawn by compiling the firmware's own drawing code on the
+host.
+
+- **Item**: `frosted_tree_sunglasses` (50), `GLASSES_IDX_FROSTED_TREE` = 5, in
+  `CHRISTMAS_STORE_ITEMS[]`, so it's sold only while `isChristmasStoreOpen()` and kept all year. Not
+  in the Christmas Bundle. It's the 6th of the 8 pairs `ownedGlasses` (`uint8_t`) can hold.
+- **Art**: `drawFrostedTreeSunglasses()` has the Christmas Tree Glasses' shape, and shares their star
+  (`drawTreeLensStar()`) and arms (`drawTreeGlassesArms()`, here in `C_XMAS_FROST`).
+- **Checked on the host**, on all seven cat colours: the glasses match the chosen mockup, nothing of
+  the eyes shows around them, and the Christmas Tree Glasses are pixel-identical to before.
+- **On a clock**: flashed to a `cyd` board, which boots and runs normally. Buying them, and them
+  still being owned after a reboot, are not confirmed yet.
+- **Flash** (against master d2b61a0): `cyd` 1,236,685 → 1,237,249 B (+564 B, 94.4%),
+  `freenove-s3` 1,190,321 → 1,190,885 B (+564 B, 35.6%).
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`
