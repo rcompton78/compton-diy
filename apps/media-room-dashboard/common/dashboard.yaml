@@ -207,7 +207,18 @@ interval:
           then:
             - script.execute: restart_sleep_timer
 
+# The setup hotspot's Wi-Fi page: espframe's version of ESPHome's component,
+# shared by path (see apps/espframe/components/captive_portal/README.md). The
+# build targets in project.json list that folder as an input.
+external_components:
+  - source:
+      type: local
+      path: ../../espframe/components
+    components: [captive_portal]
+
 captive_portal:
+  device_label: "remote"
+  setup_screen_text: "Connect to WiFi"
 
 # -----------------------------------------------------------------------------
 # Admin portal: ESPHome's stock web UI at http://<device-ip>/ (the address
@@ -215,14 +226,15 @@ captive_portal:
 # firmware version), the Firmware Update entity and its Check/Install
 # buttons (see `button:` below), and `ota: platform: web_server` adds an upload form
 # for flashing a local build without USB. `local: true` embeds the UI's
-# JS/CSS in the firmware instead of loading it from oi.esphome.io, so it also
-# works from a phone on the setup AP with no internet.
+# JS/CSS in the firmware instead of loading it from oi.esphome.io, so it
+# works with no internet. The setup AP only shows the Wi-Fi page above.
 #
 # Deliberately unprotected, same as cyd-clock's and espframe's portals:
 # anyone on the LAN -- or on the open setup AP while it's up -- can flash the
-# device. captive_portal keeps working alongside it: it only claims requests
-# while the fallback AP is active, so the wifi setup form never needs a login
-# either way.
+# device. captive_portal keeps working alongside it: it only claims
+# requests while the fallback AP is active (every GET, plus its own POST
+# /wifisave), so the wifi setup form never needs a login either way. Other
+# POSTs, such as the /update upload and entity controls, still get through.
 # -----------------------------------------------------------------------------
 web_server:
   port: 80

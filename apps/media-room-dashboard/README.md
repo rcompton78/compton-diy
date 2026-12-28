@@ -244,9 +244,10 @@ No station wifi credentials go in `secrets.yaml` on purpose. The device has
 no compile-time ssid/password at all — on first boot (or whenever it can't
 join a network) it raises its own open fallback AP (`<friendly_name> Setup`,
 no password — a short, physically-supervised setup window, so skipping a
-password is one less thing to type on a phone) with a captive portal;
+password is one less thing to type on a phone) with a Wi-Fi setup page;
 connect to it from a phone once and submit your real wifi credentials
-there. While it isn't connected, the device's own screen (with the 6
+there. The page is espframe's
+(`apps/espframe/components/captive_portal`, COM-950), not ESPHome's. While it isn't connected, the device's own screen (with the 6
 dashboard buttons hidden) shows "Connecting to WiFi" while it retries its
 saved network, then switches to "Connect to WiFi: '<friendly_name> Setup'"
 once it gives up and the fallback AP is actually up, so there's an
@@ -366,7 +367,7 @@ web_server`). To flash a local build without USB, upload
 platform: esphome` is enabled too, so `scripts/espframe-esphome.sh upload
 apps/media-room-dashboard/builds/freenove-s3.yaml --device <ip>` works over
 the network. `local: true` embeds the UI's JS/CSS in the firmware, so the
-portal works with no internet (e.g. from a phone on the setup AP).
+portal works with no internet. The setup AP only shows the Wi-Fi setup page.
 
 **The portal is unprotected.** There's no login on the web UI or on either
 OTA path, same as cyd-clock's and espframe's portals. Anyone on the LAN, or
@@ -390,8 +391,11 @@ The `update: http_request` entity is the ESPHome equivalent, polling the
 same `dist/<project>/manifest.json`.
 
 `captive_portal` works alongside `web_server`. It only takes over requests
-while the fallback AP is active, so the wifi setup form still comes up on
-the AP, and the full portal is served at the station IP once connected.
+while the fallback AP is active, and then it answers every GET (COM-950): the
+AP only ever shows the wifi setup page, and the full portal is served at the
+station IP once connected. POSTs other than its own `/wifisave` still reach
+`web_server` over the AP, so the `/update` upload and the entity controls work
+there for anyone who knows their addresses.
 
 ## Build / flash / monitor
 

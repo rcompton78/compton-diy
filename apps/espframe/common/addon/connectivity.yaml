@@ -27,7 +27,10 @@ http_request:
 # -----------------------------------------------------------------------------
 # Captive portal and WiFi (connect / disconnect → page navigation)
 # -----------------------------------------------------------------------------
+# The hotspot's Wi-Fi setup page: our own copy, components/captive_portal.
 captive_portal:
+  device_label: "frame"
+  setup_screen_text: "WiFi Setup"
 
 script:
   - id: show_wifi_setup_after_disconnect

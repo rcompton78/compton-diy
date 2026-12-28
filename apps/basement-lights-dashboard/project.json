@@ -27,7 +27,7 @@
       "dependsOn": ["write-secrets"],
       "parallelism": false,
       "cache": true,
-      "inputs": ["default", "{projectRoot}/builds/secrets.yaml", "{workspaceRoot}/scripts/espframe-esphome.sh", "{workspaceRoot}/apps/espframe/product/contract/project.json", "{workspaceRoot}/scripts/write-secrets.sh", { "env": "RELEASE_VERSION" }, { "env": "BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY" }],
+      "inputs": ["default", "{projectRoot}/builds/secrets.yaml", "{workspaceRoot}/scripts/espframe-esphome.sh", "{workspaceRoot}/apps/espframe/product/contract/project.json", "{workspaceRoot}/apps/espframe/components/captive_portal/*.py", "{workspaceRoot}/apps/espframe/components/captive_portal/*.cpp", "{workspaceRoot}/apps/espframe/components/captive_portal/*.h", "{workspaceRoot}/apps/espframe/components/captive_portal/*.html", "{workspaceRoot}/scripts/write-secrets.sh", { "env": "RELEASE_VERSION" }, { "env": "BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY" }],
       "outputs": ["{projectRoot}/builds/.esphome/build/basement-lights-crowpanel-5"]
     },
     "build-freenove-s3": {
@@ -39,7 +39,7 @@
       "dependsOn": ["write-secrets"],
       "parallelism": false,
       "cache": true,
-      "inputs": ["default", "{projectRoot}/builds/secrets.yaml", "{workspaceRoot}/scripts/espframe-esphome.sh", "{workspaceRoot}/apps/espframe/product/contract/project.json", "{workspaceRoot}/scripts/write-secrets.sh", { "env": "RELEASE_VERSION" }, { "env": "BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY" }],
+      "inputs": ["default", "{projectRoot}/builds/secrets.yaml", "{workspaceRoot}/scripts/espframe-esphome.sh", "{workspaceRoot}/apps/espframe/product/contract/project.json", "{workspaceRoot}/apps/espframe/components/captive_portal/*.py", "{workspaceRoot}/apps/espframe/components/captive_portal/*.cpp", "{workspaceRoot}/apps/espframe/components/captive_portal/*.h", "{workspaceRoot}/apps/espframe/components/captive_portal/*.html", "{workspaceRoot}/scripts/write-secrets.sh", { "env": "RELEASE_VERSION" }, { "env": "BASEMENT_LIGHTS_DASHBOARD_API_ENCRYPTION_KEY" }],
       "outputs": ["{projectRoot}/builds/.esphome/build/basement-lights-freenove-s3"]
     },
     "flash-crowpanel-5": {

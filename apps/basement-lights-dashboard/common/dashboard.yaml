@@ -141,14 +141,25 @@ interval:
                 level: INFO
             - update.perform: firmware_update
 
+# The setup hotspot's Wi-Fi page: espframe's version of ESPHome's component,
+# shared by path (see apps/espframe/components/captive_portal/README.md). The
+# build targets in project.json list that folder as an input.
+external_components:
+  - source:
+      type: local
+      path: ../../espframe/components
+    components: [captive_portal]
+
 captive_portal:
+  device_label: "lights panel"
+  setup_screen_text: "Connect to WiFi"
 
 # -----------------------------------------------------------------------------
 # Admin portal: ESPHome's stock web UI at http://<device-ip>/ (the address on
 # the connecting page, and in the CrowPanel's footer), with the diagnostics,
 # the update entity and its Check/Install buttons, and `ota: platform:
-# web_server`'s upload form. `local: true` embeds the UI so it works from a
-# phone on the setup AP with no internet. Deliberately unprotected, like
+# web_server`'s upload form. `local: true` embeds the UI so it works with
+# no internet. The setup AP only shows the Wi-Fi page above. Deliberately unprotected, like
 # media-room-dashboard, cyd-clock and espframe: anyone on the LAN (or the open
 # setup AP) can flash it.
 # -----------------------------------------------------------------------------

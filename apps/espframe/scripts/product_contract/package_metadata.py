@@ -31,6 +31,7 @@ PACKAGE_SCRIPT_COMMANDS = (
     ("test:budgets", "python3 tests/build_budget_tests.py", "tests/build_budget_tests.py"),
     ("test:web-compat", "node tests/web_compat_tests.js", "tests/web_compat_tests.js"),
     ("test:web-modules", "node tests/web_module_tests.js", "tests/web_module_tests.js"),
+    ("test:wifi-page", "node tests/captive_portal_page_tests.js", "tests/captive_portal_page_tests.js"),
     ("test:web-smoke", "node tests/web_smoke_tests.js", "tests/web_smoke_tests.js"),
     ("test:web-smoke-cli", "node tests/web_smoke_cli_tests.js", "tests/web_smoke_cli_tests.js"),
     ("test:workflow-contract", "python3 tests/workflow_contract_tests.py", "tests/workflow_contract_tests.py"),
@@ -43,6 +44,7 @@ PACKAGE_SCRIPT_STEPS = (
         (
             "npm run test:web-compat",
             "npm run test:web-modules",
+            "npm run test:wifi-page",
             "npm run test:web-smoke-cli",
             "npm run test:web-smoke",
         ),
@@ -66,6 +68,7 @@ PACKAGE_SCRIPT_STEPS = (
             "npm run check:fast",
             "npm run test:web-compat",
             "npm run test:web-modules",
+            "npm run test:wifi-page",
             "npm run test:web-smoke-cli",
             "npm run test:web-smoke",
             "npm run test:package-contract",

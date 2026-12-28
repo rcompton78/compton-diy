@@ -213,7 +213,8 @@ Every build generates `builds/secrets.yaml` from it; see [Secrets](#secrets).
 
 There are no compile-time wifi credentials. On first boot (or whenever it
 can't join its saved network) the panel raises an open fallback AP,
-`Basement Lights Setup`, with a captive portal. The screen says
+`Basement Lights Setup`, with espframe's Wi-Fi setup page
+(`apps/espframe/components/captive_portal`, COM-950). The screen says
 "Connecting to WiFi" while it retries, then "Connect to WiFi: 'Basement
 Lights Setup'" once the AP is up. Join it from a phone and enter the wifi
 details; they're kept in NVS and survive firmware updates.
@@ -259,8 +260,8 @@ switch anything.
 ## Admin portal
 
 ESPHome's stock web UI at `http://<ip>` (the CrowPanel's footer, or either
-board's connecting page; v3, embedded, so it works from a phone on the setup
-AP too). It shows the firmware version, IP
+board's connecting page; v3, embedded, so it works with no internet). The
+setup AP only shows the Wi-Fi setup page. The portal shows the firmware version, IP
 address and the **Firmware Update** entity with **Check for
 Firmware Update** / **Install Firmware Update** buttons, plus an upload form
 for flashing a local build without USB. It's deliberately unprotected, like
