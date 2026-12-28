@@ -37,7 +37,11 @@ inline void append_json_string(std::string &out, const char *value) {
 inline const char *credentials_error(const std::string &ssid, const std::string &password) {
   if (ssid.empty()) return "name_missing";
   if (ssid.size() > MAX_SSID_BYTES) return "name_too_long";
-  if (password.size() > MAX_PASSWORD_BYTES) return "password_too_long";
+  // 64 characters are only valid as a hex key.
+  if (password.size() > MAX_PASSWORD_BYTES ||
+      (password.size() == MAX_PASSWORD_BYTES &&
+       password.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos))
+    return "password_too_long";
   return nullptr;
 }
 
@@ -55,9 +59,12 @@ class ConnectionAttempt {
   static constexpr int REASON_AUTH_FAIL = 202;
   static constexpr int REASON_HANDSHAKE_TIMEOUT = 204;
 
-  void begin(const std::string &ssid, const std::string &password) {
+  /// `id` is the page's own number for this attempt, so it can tell whether the
+  /// details it sent ever arrived.
+  void begin(const std::string &ssid, const std::string &password, uint32_t id) {
     *this = ConnectionAttempt();
     this->active_ = true;
+    this->id_ = id;
     memcpy(this->ssid_, ssid.data(), ssid.size() < sizeof(this->ssid_) ? ssid.size() : sizeof(this->ssid_));
     memcpy(this->password_, password.data(),
            password.size() < sizeof(this->password_) ? password.size() : sizeof(this->password_));
@@ -72,6 +79,18 @@ class ConnectionAttempt {
   bool matches(const uint8_t *ssid, const uint8_t *password) const {
     return this->active_ && memcmp(this->ssid_, ssid, sizeof(this->ssid_)) == 0 &&
            memcmp(this->password_, password, sizeof(this->password_)) == 0;
+  }
+
+  /// The page's status reply. Never includes the password.
+  std::string status_json() const {
+    char ssid[MAX_SSID_BYTES + 1]{};
+    memcpy(ssid, this->ssid_, MAX_SSID_BYTES);
+    std::string json = "{\"state\":\"";
+    json += this->state();
+    json += "\",\"id\":" + std::to_string(this->id_) + ",\"ssid\":";
+    append_json_string(json, ssid);
+    json += this->password_[0] != 0 ? ",\"lock\":1}" : ",\"lock\":0}";
+    return json;
   }
 
   void on_connected() { this->connected_ = this->active_; }
@@ -114,6 +133,7 @@ class ConnectionAttempt {
 
   uint8_t ssid_[MAX_SSID_BYTES]{};
   uint8_t password_[MAX_PASSWORD_BYTES]{};
+  uint32_t id_{0};
   uint8_t password_failures_{0};
   uint8_t not_found_failures_{0};
   uint8_t failures_{0};

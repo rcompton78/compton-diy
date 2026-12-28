@@ -231,9 +231,10 @@ captive_portal:
 #
 # Deliberately unprotected, same as cyd-clock's and espframe's portals:
 # anyone on the LAN -- or on the open setup AP while it's up -- can flash the
-# device. captive_portal keeps working alongside it: it only claims requests
-# (all of them but the /update upload) while the fallback AP is active, so the
-# wifi setup form never needs a login either way.
+# device. captive_portal keeps working alongside it: it only claims
+# requests while the fallback AP is active (every GET, plus its own POST
+# /wifisave), so the wifi setup form never needs a login either way. Other
+# POSTs, such as the /update upload and entity controls, still get through.
 # -----------------------------------------------------------------------------
 web_server:
   port: 80

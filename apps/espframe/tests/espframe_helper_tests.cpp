@@ -1676,6 +1676,8 @@ static void test_captive_portal_credentials() {
   using esphome::captive_portal::credentials_error;
   assert(credentials_error("Home", "") == nullptr);
   assert(credentials_error(std::string(32, 'a'), std::string(64, 'b')) == nullptr);
+  assert(credentials_error("Home", std::string(63, 'z')) == nullptr);
+  assert(std::string(credentials_error("Home", std::string(64, 'z'))) == "password_too_long");
   assert(std::string(credentials_error("", "x")) == "name_missing");
   assert(std::string(credentials_error(std::string(33, 'a'), "")) == "name_too_long");
   assert(std::string(credentials_error("Home", std::string(65, 'b'))) == "password_too_long");
@@ -1689,7 +1691,8 @@ static void test_captive_portal_attempt() {
   attempt.on_connected();
   assert(state(attempt) == "idle");
 
-  attempt.begin("Home", "password");
+  attempt.begin("Home", "password", 4294967295u);
+  assert(attempt.status_json() == R"({"state":"connecting","id":4294967295,"ssid":"Home","lock":1})");
   uint8_t ssid[32] = "Home", password[64] = "password", old_password[64] = "passwor";
   assert(attempt.matches(ssid, password));
   assert(!attempt.matches(ssid, old_password));
@@ -1703,20 +1706,21 @@ static void test_captive_portal_attempt() {
   attempt.on_connected();
   assert(state(attempt) == "connected");
 
-  attempt.begin("Home", "password");
+  attempt.begin("Home", "password", 2);
   assert(state(attempt) == "connecting");
   attempt.on_failure(ConnectionAttempt::REASON_NO_AP_FOUND);
   attempt.on_failure(ConnectionAttempt::REASON_NO_AP_FOUND);
   assert(state(attempt) == "not_found");
 
-  attempt.begin("Home", "password");
+  attempt.begin("Home", "password", 2);
   for (int i = 0; i < 3; i++) attempt.on_failure(200);
   assert(state(attempt) == "connecting");
   attempt.on_failure(200);
   assert(state(attempt) == "failed");
 
   // The longest values fill the chip's fields with no terminator.
-  attempt.begin(std::string(32, 'a'), std::string(64, 'b'));
+  attempt.begin(std::string(32, 'a'), std::string(64, 'b'), 3);
+  assert(attempt.status_json().find('"' + std::string(32, 'a') + '"') != std::string::npos);
   uint8_t full_ssid[32], full_password[64];
   memset(full_ssid, 'a', sizeof(full_ssid));
   memset(full_password, 'b', sizeof(full_password));

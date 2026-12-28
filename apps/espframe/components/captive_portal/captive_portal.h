@@ -15,9 +15,12 @@
 
 namespace esphome::captive_portal {
 
+/// Serves the Wi-Fi setup page while the hotspot is up, saves the details it
+/// sends and tells it how the connection attempt is going. See README.md.
 class CaptivePortal : public AsyncWebHandler, public Component {
  public:
   CaptivePortal(web_server_base::WebServerBase *base);
+  /// The gzipped page; must stay valid for as long as the device runs.
   void set_page(const uint8_t *page, size_t size) {
     this->page_ = page;
     this->page_size_ = size;
@@ -26,8 +29,11 @@ class CaptivePortal : public AsyncWebHandler, public Component {
   void loop() override;
   void dump_config() override;
   float get_setup_priority() const override;
+  /// Called by WiFi when it turns the hotspot on.
   void start();
   bool is_active() const { return this->active_; }
+  /// Called by WiFi once connected, just before it turns the hotspot off. Can
+  /// block for up to 2 seconds so an open page hears that it worked.
   void end();
 
   bool canHandle(AsyncWebServerRequest *request) const override;
@@ -40,6 +46,7 @@ class CaptivePortal : public AsyncWebHandler, public Component {
   void handle_status_(AsyncWebServerRequest *request);
   void send_json_(AsyncWebServerRequest *request, const char *json);
   void update_networks_();
+  bool chip_uses_submitted_details_();
   void wait_for_page_();
 
   web_server_base::WebServerBase *base_;

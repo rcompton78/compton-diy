@@ -50,7 +50,7 @@ After flashing, Espframe should either ask for WiFi details or create a setup ho
 
 If you do not see the frame on your network:
 
-- On the setup page, leave **Show password** ticked and check the password for typing mistakes. Capital and small letters matter.
+- Check the password for typing mistakes. On current firmware, leave **Show password** ticked on the setup page to see it. Capital and small letters matter.
 - Make sure the frame is close enough to the access point.
 - Look again for the **immich-frame-10inch** hotspot (**immich-frame-10inch-v3** on the v3 chip build) from a phone or laptop, join it, and visit `http://192.168.4.1` if the setup page doesn’t open by itself. On older firmware that address can open the settings page; visit `http://192.168.4.1/wifi` instead.
 - If the setup page says it lost contact with the frame, look at the frame. Its hotspot turns off once it’s connected, so it usually worked.

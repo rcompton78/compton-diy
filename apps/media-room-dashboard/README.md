@@ -367,7 +367,7 @@ web_server`). To flash a local build without USB, upload
 platform: esphome` is enabled too, so `scripts/espframe-esphome.sh upload
 apps/media-room-dashboard/builds/freenove-s3.yaml --device <ip>` works over
 the network. `local: true` embeds the UI's JS/CSS in the firmware, so the
-portal works with no internet (e.g. from a phone on the setup AP).
+portal works with no internet. The setup AP only shows the Wi-Fi setup page.
 
 **The portal is unprotected.** There's no login on the web UI or on either
 OTA path, same as cyd-clock's and espframe's portals. Anyone on the LAN, or
@@ -391,9 +391,11 @@ The `update: http_request` entity is the ESPHome equivalent, polling the
 same `dist/<project>/manifest.json`.
 
 `captive_portal` works alongside `web_server`. It only takes over requests
-while the fallback AP is active, and then it answers every page (COM-950): the
+while the fallback AP is active, and then it answers every GET (COM-950): the
 AP only ever shows the wifi setup page, and the full portal is served at the
-station IP once connected.
+station IP once connected. POSTs other than its own `/wifisave` still reach
+`web_server` over the AP, so the `/update` upload and the entity controls work
+there for anyone who knows their addresses.
 
 ## Build / flash / monitor
 

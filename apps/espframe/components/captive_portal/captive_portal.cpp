@@ -1,6 +1,8 @@
 #include "captive_portal.h"
 #ifdef USE_CAPTIVE_PORTAL
 
+#include <cstdlib>
+
 #include <esp_netif.h>
 #include <esp_wifi.h>
 
@@ -75,9 +77,16 @@ void CaptivePortal::end() {
 // WiFi turns the hotspot off as soon as end() returns, so give an open page a
 // moment to hear that it worked. The web server runs in its own task.
 void CaptivePortal::wait_for_page_() {
+  bool connected;
   {
     LockGuard guard(this->lock_);
-    if (!this->attempt_.connected()) return;
+    connected = this->attempt_.connected();
+  }
+  if (!connected) {
+    // WiFi can get here before event_handler_() has recorded the success.
+    if (!this->chip_uses_submitted_details_()) return;
+    LockGuard guard(this->lock_);
+    this->attempt_.on_connected();
   }
   // Read before the clock: a request in between would make the difference wrap.
   const uint32_t last_request = this->last_status_request_;
@@ -118,18 +127,22 @@ void CaptivePortal::update_networks_() {
   this->config_json_ = std::move(json);
 }
 
-void CaptivePortal::event_handler_(void *arg, esp_event_base_t base, int32_t id, void *data) {
-  auto *self = static_cast<CaptivePortal *>(arg);
-  if (!self->active_) return;
+// Whether the chip is using what the page sent, not older saved details.
+bool CaptivePortal::chip_uses_submitted_details_() {
   {
-    LockGuard guard(self->lock_);
-    if (!self->attempt_.active()) return;
+    LockGuard guard(this->lock_);
+    if (!this->attempt_.active()) return false;
   }
   wifi_config_t config{};
-  if (esp_wifi_get_config(WIFI_IF_STA, &config) != ESP_OK) return;
+  if (esp_wifi_get_config(WIFI_IF_STA, &config) != ESP_OK) return false;
+  LockGuard guard(this->lock_);
+  return this->attempt_.matches(config.sta.ssid, config.sta.password);
+}
 
+void CaptivePortal::event_handler_(void *arg, esp_event_base_t base, int32_t id, void *data) {
+  auto *self = static_cast<CaptivePortal *>(arg);
+  if (!self->active_ || !self->chip_uses_submitted_details_()) return;
   LockGuard guard(self->lock_);
-  if (!self->attempt_.matches(config.sta.ssid, config.sta.password)) return;
   if (base == IP_EVENT) {
     self->attempt_.on_connected();
   } else {
@@ -193,12 +206,13 @@ void CaptivePortal::handle_save_(AsyncWebServerRequest *request) {
     this->send_json_(request, json.c_str());
     return;
   }
+  const uint32_t id = strtoul(request->arg("id").c_str(), nullptr, 10);
   // Never log the password: release builds log at INFO, and LOG_SECRET only
   // hides text on a terminal.
   ESP_LOGI(TAG, "New Wi-Fi details saved from the setup page");
   {
     LockGuard guard(this->lock_);
-    this->attempt_.begin(ssid, password);
+    this->attempt_.begin(ssid, password, id);
   }
   this->last_status_request_ = millis();
   this->connected_reported_ = false;
@@ -208,14 +222,13 @@ void CaptivePortal::handle_save_(AsyncWebServerRequest *request) {
 }
 
 void CaptivePortal::handle_status_(AsyncWebServerRequest *request) {
-  std::string json = "{\"state\":\"";
+  std::string json;
   bool connected;
   {
     LockGuard guard(this->lock_);
-    json += this->attempt_.state();
+    json = this->attempt_.status_json();
     connected = this->attempt_.connected();
   }
-  json += "\"}";
   this->last_status_request_ = millis();
   this->send_json_(request, json.c_str());
   if (connected) this->connected_reported_ = true;

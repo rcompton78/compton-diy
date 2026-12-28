@@ -260,8 +260,8 @@ switch anything.
 ## Admin portal
 
 ESPHome's stock web UI at `http://<ip>` (the CrowPanel's footer, or either
-board's connecting page; v3, embedded, so it works from a phone on the setup
-AP too). It shows the firmware version, IP
+board's connecting page; v3, embedded, so it works with no internet). The
+setup AP only shows the Wi-Fi setup page. The portal shows the firmware version, IP
 address and the **Firmware Update** entity with **Check for
 Firmware Update** / **Install Firmware Update** buttons, plus an upload form
 for flashing a local build without USB. It's deliberately unprotected, like
