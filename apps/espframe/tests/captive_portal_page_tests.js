@@ -145,9 +145,11 @@ function openPage(frame) {
   };
 }
 
+const attemptFor = (ssid, id) => ({ id, ssid, lock: 1 });
+
 function fakeFrame() {
   const frame = {
-    networks: [network("Home", -50, 1), network("Cafe", -60, 0)], state: "idle", id: 0, ssid: "", lock: 0,
+    networks: [network("Home", -50, 1), network("Cafe", -60, 0)], state: "idle", ...attemptFor("", 0),
     down: false, saves: 0, loseReply: false, loseSave: false,
     answer(url, body) {
       if (frame.down) throw new Error("no answer");
@@ -240,7 +242,7 @@ async function testLostContact() {
 }
 
 async function testReopenedPageResumes() {
-  const frame = Object.assign(fakeFrame(), { state: "wrong_password", id: 7, ssid: "Home", lock: 1 });
+  const frame = Object.assign(fakeFrame(), attemptFor("Home", 7), { state: "wrong_password" });
   const phone = openPage(frame.answer);
   await phone.wait(100);
   assert.equal(phone.view(), "details");
@@ -254,7 +256,49 @@ async function testOpenNetworkNeverBlamesThePassword() {
   frame.state = "wrong_password";
   await phone.wait(2000);
   assert.equal(phone.view(), "failed");
-  assert.equal(phone.$("checkPassword").hidden, true);
+  assert.equal(phone.$("checkPassword").textContent, "");
+}
+
+async function testTypedNameWithoutItsPassword() {
+  const frame = fakeFrame();
+  let phone = openPage(frame.answer);
+  await phone.wait(100);
+  phone.$("other").onclick();
+  phone.$("ssid").value = "Hidden";
+  await phone.submit();
+  frame.state = "failed";
+  await phone.wait(2000);
+  assert.equal(phone.view(), "failed");
+  assert.match(phone.$("checkPassword").textContent, /has a password/);
+  // Reopened, the form still offers the password box.
+  phone = openPage(frame.answer);
+  await phone.wait(100);
+  assert.equal(phone.view(), "failed");
+  assert.equal(phone.$("typed").hidden || phone.$("secret").hidden, false);
+  assert.equal(phone.$("ssid").value, "Hidden");
+}
+
+async function testLostContactAfterAFailure() {
+  const frame = fakeFrame(), phone = await submitted(frame);
+  frame.state = "not_found";
+  await phone.wait(2000);
+  assert.equal(phone.view(), "notFound");
+  frame.down = true;
+  await phone.wait(15000);
+  assert.equal(phone.view(), "lost");
+  assert.equal(phone.$("lostWhy").hidden, true);
+}
+
+async function testAnotherPageSendsNewerDetails() {
+  const frame = fakeFrame(), phone = await submitted(frame);
+  await phone.wait(2000);
+  Object.assign(frame, attemptFor("Other", 5));
+  await phone.wait(2000);
+  assert.equal(phone.view(), "connecting");
+  assert.equal(phone.$("chosenName").textContent, "Other");
+  frame.state = "connected";
+  await phone.wait(2000);
+  assert.equal(phone.view(), "connected");
 }
 
 async function testLockFoundLater() {
@@ -327,6 +371,9 @@ testFirmwareContract();
   await testLostContact();
   await testReopenedPageResumes();
   await testOpenNetworkNeverBlamesThePassword();
+  await testTypedNameWithoutItsPassword();
+  await testLostContactAfterAFailure();
+  await testAnotherPageSendsNewerDetails();
   await testLockFoundLater();
   await testNothingFound();
   await testFormKeepsTypingAndMarksErrors();

@@ -1692,7 +1692,8 @@ static void test_captive_portal_attempt() {
   assert(state(attempt) == "idle");
 
   attempt.begin("Home", "password", 4294967295u);
-  assert(attempt.status_json() == R"({"state":"connecting","id":4294967295,"ssid":"Home","lock":1})");
+  const std::string name = "\"Home\"";
+  assert(attempt.status_json() == R"({"state":"connecting","id":4294967295,"ssid":)" + name + R"(,"lock":1})");
   uint8_t ssid[32] = "Home", password[64] = "password", old_password[64] = "passwor";
   assert(attempt.matches(ssid, password));
   assert(!attempt.matches(ssid, old_password));

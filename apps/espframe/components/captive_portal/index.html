@@ -87,7 +87,7 @@ input:not([type=checkbox]){width:100%;height:64px;margin:0 0 4px;padding:0 14px;
 
 <section id="failed" hidden>
 <h1 tabindex="-1">Couldn’t connect</h1>
-<div class="box bad"><h2>The {{device}} couldn’t join <span class="name joined"></span></h2><p><span id="checkPassword">Check the password. </span>Move the {{device}} closer to your Wi‑Fi box. Turning the Wi‑Fi box off and on again can help too.</p></div>
+<div class="box bad"><h2>The {{device}} couldn’t join <span class="name joined"></span></h2><p><span id="checkPassword"></span>Move the {{device}} closer to your Wi‑Fi box. Turning the Wi‑Fi box off and on again can help too.</p></div>
 <button class="go again" type="button">Try again</button>
 <button class="link relist" type="button">Choose a different Wi‑Fi</button>
 </section>
@@ -227,7 +227,7 @@ function resultView(state, misses, sinceAnswerMs, sinceSaveMs) {
 
   // Fills in the form for a network from the list, or null to type the name.
   function choose(network) {
-    var key = network ? "n" + network.ssid : "typed";
+    var key = !network ? "typed" : "n" + network.ssid;
     if (key !== chosenKey) $("psk").value = "";
     chosenKey = key;
     chosen = network && { ssid: network.ssid, lock: network.lock };
@@ -267,8 +267,8 @@ function resultView(state, misses, sinceAnswerMs, sinceSaveMs) {
     withPassword = secured;
     away = false;
     all(".joined", function (el) { el.textContent = ssid; });
-    $("checkPassword").hidden = !secured;
-    var saved = Date.now(), answered = saved, misses = 0;
+    $("checkPassword").textContent = secured ? "Check the password. " : chosen ? "" : "If this Wi‑Fi has a password, type it in. ";
+    var saved = Date.now(), answered = saved, misses = 0, failing = false;
     show("connecting");
     (function ask() {
       if (id !== attempt) return;
@@ -277,16 +277,21 @@ function resultView(state, misses, sinceAnswerMs, sinceSaveMs) {
         var now = Date.now();
         if (reply) { answered = now; misses = 0; } else misses++;
         if (reply && reply.id !== id) {
-          // It never got these details, or restarted and forgot them.
           attempt = 0;
-          if (!away) editAgain(false, { text: "The " + DEVICE + " didn’t get that. Please try again." });
+          if (away) return;
+          // Newer details came from another page or phone.
+          if (arrived && reply.state !== "idle") return pickUp(reply);
+          // It never got these details, or restarted and forgot them.
+          editAgain(false, { text: "The " + DEVICE + " didn’t get that. Please try again." });
           return;
         }
         if (reply) arrived = true;
         var result = resultView(reply && reply.state, misses, now - answered, now - saved);
         if (result === "wrong" && !withPassword) result = "failed";
+        if (reply) failing = result !== "connecting";
         if (result === "connected" || (result && !away)) {
-          $("lostWhy").hidden = !arrived;
+          // After a failure, losing contact doesn't suggest that it worked.
+          $("lostWhy").hidden = !arrived || failing;
           if (result === "wrong") editAgain(true);
           else show(result);
         }
@@ -303,14 +308,20 @@ function resultView(state, misses, sinceAnswerMs, sinceSaveMs) {
     }).catch(function () { return null; });
   }
 
+  // Follows an attempt this page didn't send.
+  function pickUp(reply) {
+    // With no password it may be a secured network with the password left out, so show that box.
+    choose(reply.lock ? { ssid: reply.ssid, lock: true } : null);
+    if (!reply.lock) $("ssid").value = reply.ssid;
+    follow(reply.id, reply.ssid, !!reply.lock, true);
+  }
+
   // The page can be reopened mid-attempt: phones drop off when the hotspot changes channel.
   function resume() {
     status().then(function (reply) {
       if (attempt || view !== "list") return;
       if (!reply) return void setTimeout(resume, 1000);
-      if (reply.state === "idle") return;
-      choose({ ssid: reply.ssid, lock: !!reply.lock });
-      follow(reply.id, reply.ssid, !!reply.lock, true);
+      if (reply.state !== "idle") pickUp(reply);
     });
   }
 
