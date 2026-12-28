@@ -213,7 +213,8 @@ Every build generates `builds/secrets.yaml` from it; see [Secrets](#secrets).
 
 There are no compile-time wifi credentials. On first boot (or whenever it
 can't join its saved network) the panel raises an open fallback AP,
-`Basement Lights Setup`, with a captive portal. The screen says
+`Basement Lights Setup`, with espframe's Wi-Fi setup page
+(`apps/espframe/components/captive_portal`, COM-950). The screen says
 "Connecting to WiFi" while it retries, then "Connect to WiFi: 'Basement
 Lights Setup'" once the AP is up. Join it from a phone and enter the wifi
 details; they're kept in NVS and survive firmware updates.

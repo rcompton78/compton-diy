@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<title>Choose your Wi‑Fi</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#111;font:20px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:24px 18px 32px}
+[hidden]{display:none!important}
+h1{font-size:32px;line-height:1.2;margin:0 0 10px;outline:0}
+h2{font-size:22px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 18px}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus{outline:4px solid #7aa7ff;outline-offset:1px}
+.name{overflow-wrap:anywhere;white-space:pre-wrap;font-weight:700}
+.net{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;margin:0 0 12px;padding:12px 16px;background:#fff;border:2px solid #6b7280;border-radius:14px;text-align:left}
+.net:active{background:#dbe7ff;border-color:#0b4fc4}
+.net .name{flex:1;min-width:0;font-size:22px}
+.net svg{flex:none}
+.go{width:100%;min-height:68px;background:#0b4fc4;color:#fff;border:0;border-radius:14px;font-size:24px;font-weight:700}
+.go:active{background:#083a92}
+.go:disabled{background:#4b5563}
+.link{width:100%;min-height:60px;background:none;border:0;color:#0b4fc4;text-decoration:underline;font-weight:600}
+.chosen{display:flex;align-items:center;gap:12px;margin:0 0 22px;padding:12px 16px;border:3px solid #0b4fc4;border-radius:14px;background:#eaf1ff}
+.chosen div{flex:1;min-width:0}
+.chosen small{display:block;font-size:18px}
+.chosen .name{font-size:24px}
+.chosen button{min-height:60px;padding:0 14px;background:#fff;border:2px solid #0b4fc4;border-radius:10px;color:#0b4fc4;font-weight:600}
+label{display:block;margin:0 0 8px;font-size:22px;font-weight:700}
+input:not([type=checkbox]){width:100%;height:64px;margin:0 0 4px;padding:0 14px;background:#fff;color:#111;border:2px solid #4b5563;border-radius:12px;font:inherit;font-size:24px}
+.check{display:flex;align-items:center;gap:14px;min-height:64px;margin:0;font-weight:600}
+.check input{flex:none;width:34px;height:34px;margin:0;accent-color:#0b4fc4}
+.hint{font-size:18px;color:#374151}
+.error{color:#a80f1c;font-weight:700}
+.box{margin:0 0 18px;padding:16px;border:2px solid #1b7a3a;border-radius:14px;background:#e8f6ec}
+.box.bad{border-color:#a35a00;background:#fff4e0}
+.box p:last-child{margin:0}
+.spin{width:64px;height:64px;margin:20px auto 28px;border:8px solid #c9d8f5;border-top-color:#0b4fc4;border-radius:50%;animation:turn 1.1s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+</style>
+</head>
+<body>
+<main>
+<section id="list">
+<h1 tabindex="-1">Choose your Wi‑Fi</h1>
+<p id="listHint">Looking for Wi‑Fi near the {{device}}…</p>
+<div id="networks"></div>
+<button class="link" id="other" type="button">My Wi‑Fi isn’t in the list</button>
+</section>
+
+<form id="details" hidden novalidate>
+<h1 tabindex="-1" id="detailsTitle">Type the password</h1>
+<div class="box bad" id="wrong" role="alert" hidden><h2>That password didn’t work</h2><p>Check it below for typing mistakes, then try again.</p></div>
+<div class="chosen" id="chosen"><div><small>Your Wi‑Fi</small><span class="name" id="chosenName"></span></div><button type="button" id="change">Change</button></div>
+<div id="typed" hidden><label for="ssid">Wi‑Fi name</label><input id="ssid" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"><p class="hint">Type it exactly as it’s written, with the same capital letters.</p></div>
+<div id="secret"><label for="psk">Wi‑Fi password</label><input id="psk" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
+<label class="check"><input id="show" type="checkbox" checked>Show password</label>
+<p class="hint">Capital and small letters matter. The password is often on a sticker on your Wi‑Fi box.</p></div>
+<p class="error" id="error" role="alert" hidden></p>
+<button class="go" id="connect">Connect</button>
+<button class="link" id="back" type="button" hidden>Back to the list</button>
+</form>
+
+<section id="connecting" hidden>
+<h1 tabindex="-1">Connecting…</h1>
+<div class="spin"></div>
+<p>The {{device}} is joining <span class="name joined"></span>.</p>
+<p>This can take up to 2 minutes. Keep this page open.</p>
+</section>
+
+<section id="connected" hidden>
+<h1 tabindex="-1">Connected!</h1>
+<div class="box"><h2>✓ The {{device}} is on your Wi‑Fi</h2><p>It joined <span class="name joined"></span>.</p><p>You can close this page and look at the {{device}}.</p></div>
+</section>
+
+<section id="notFound" hidden>
+<h1 tabindex="-1">Can’t find that Wi‑Fi</h1>
+<div class="box bad"><h2>The {{device}} can’t find <span class="name joined"></span></h2><p>Move the {{device}} closer to your Wi‑Fi box, or choose a different Wi‑Fi.</p></div>
+<button class="go again" type="button">Try again</button>
+<button class="link relist" type="button">Choose a different Wi‑Fi</button>
+</section>
+
+<section id="failed" hidden>
+<h1 tabindex="-1">Couldn’t connect</h1>
+<div class="box bad"><h2>The {{device}} couldn’t join <span class="name joined"></span></h2><p>Check the password, and move the {{device}} closer to your Wi‑Fi box. Turning the Wi‑Fi box off and on again can help too.</p></div>
+<button class="go again" type="button">Try again</button>
+<button class="link relist" type="button">Choose a different Wi‑Fi</button>
+</section>
+
+<section id="lost" hidden>
+<h1 tabindex="-1">Now look at the {{device}}</h1>
+<p>This page lost contact with the {{device}}. That usually means it worked, because the {{device}} turns off its hotspot once it’s connected.</p>
+<div class="box"><h2>✓ It worked if…</h2><p>the {{device}} no longer says “{{screen}}”. You can close this page.</p></div>
+<div class="box bad"><h2>If it still says “{{screen}}”</h2><p>In your phone’s Wi‑Fi settings, join <span class="name" id="hotspot">the {{device}}’s hotspot</span> again, then tap Try again.</p></div>
+<button class="go again" type="button">Try again</button>
+</section>
+</main>
+
+<script id="logic">
+// No page elements in this block: tests/captive_portal_page_tests.js runs it in Node.
+
+// One entry per name, strongest first. A name needs a password if any of its access points does.
+function uniqueNetworks(networks) {
+  var byName = new Map();
+  networks.forEach(function (n) {
+    if (!n.ssid) return;
+    var seen = byName.get(n.ssid);
+    if (!seen) byName.set(n.ssid, { ssid: n.ssid, rssi: n.rssi, lock: !!n.lock });
+    else {
+      seen.rssi = Math.max(seen.rssi, n.rssi);
+      seen.lock = seen.lock || !!n.lock;
+    }
+  });
+  return Array.from(byName.values()).sort(function (a, b) { return b.rssi - a.rssi; });
+}
+
+function signalBars(rssi) {
+  return rssi >= -60 ? 4 : rssi >= -70 ? 3 : rssi >= -80 ? 2 : 1;
+}
+
+// What to tell the person before anything is sent, or "" when it's fine.
+function inputError(ssid, password, passwordNeeded) {
+  var bytes = function (text) { return new TextEncoder().encode(text).length; };
+  if (!ssid) return "Type the name of your Wi‑Fi.";
+  if (bytes(ssid) > 32) return "That name is too long for a Wi‑Fi name. Check it and try again.";
+  if (!password) return passwordNeeded ? "Type the Wi‑Fi password." : "";
+  if (bytes(password) < 8) return "That password is too short. Wi‑Fi passwords have at least 8 characters.";
+  if (bytes(password) > 64) return "That password is too long. Wi‑Fi passwords have at most 63 characters.";
+  return "";
+}
+
+// Which view to show while waiting. status is the frame's answer, or null when it didn't answer.
+var LOST_AFTER_MS = 10000, GIVE_UP_AFTER_MS = 120000;
+function resultView(status, sinceAnswerMs, sinceSaveMs) {
+  if (status === "connected") return "connected";
+  if (status === null) return sinceAnswerMs >= LOST_AFTER_MS ? "lost" : "";
+  if (status === "wrong_password") return "wrong";
+  if (status === "not_found") return "notFound";
+  // "idle" means it restarted and forgot about this attempt.
+  if (status === "failed" || status === "idle" || sinceSaveMs >= GIVE_UP_AFTER_MS) return "failed";
+  return "connecting";
+}
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var all = function (selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); };
+  var VIEWS = ["list", "details", "connecting", "connected", "notFound", "failed", "lost"];
+  var STATES = ["idle", "connecting", "connected", "wrong_password", "not_found", "failed"];
+  var view = "list", listed = {}, chosen = null, attempt = 0;
+
+  function show(next) {
+    if (view === next) return;
+    view = next;
+    VIEWS.forEach(function (id) { $(id).hidden = id !== next; });
+    window.scrollTo(0, 0);
+    $(next).querySelector("h1").focus({ preventScroll: true });
+  }
+
+  function request(path, options) {
+    var abort = new AbortController();
+    var timer = setTimeout(function () { abort.abort(); }, 4000);
+    return fetch(path, Object.assign({ cache: "no-store", signal: abort.signal }, options))
+      .then(function (response) { return response.json(); })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  var LOCK = '<svg width="22" height="26" viewBox="0 0 22 26" role="img" aria-label="needs a password"><rect x="1" y="11" width="20" height="14" rx="3" fill="#111"/><path d="M5 11V7a6 6 0 0 1 12 0v4" fill="none" stroke="#111" stroke-width="3"/></svg>';
+  function bars(count) {
+    var svg = '<svg width="30" height="24" viewBox="0 0 30 24" aria-hidden="true">';
+    for (var i = 0; i < 4; i++) svg += '<rect x="' + i * 8 + '" y="' + (18 - i * 6) + '" width="6" height="' + (6 + i * 6) + '" rx="1" fill="' + (i < count ? "#111" : "#c3c8d0") + '"/>';
+    return svg + "</svg>";
+  }
+
+  // Networks found later go at the end, so nothing moves under a finger.
+  function loadNetworks() {
+    request("/config.json").then(function (config) {
+      if (config.hotspot) $("hotspot").textContent = config.hotspot;
+      uniqueNetworks(config.networks).forEach(function (network) {
+        var key = "n" + network.ssid;
+        if (listed[key]) return;
+        listed[key] = true;
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "net";
+        var name = document.createElement("span");
+        name.className = "name";
+        name.textContent = network.ssid;
+        button.appendChild(name);
+        button.insertAdjacentHTML("beforeend", (network.lock ? LOCK : "") + bars(signalBars(network.rssi)));
+        button.onclick = function () { choose(network); };
+        $("networks").appendChild(button);
+        $("listHint").textContent = "Tap the name of your home Wi‑Fi.";
+      });
+    }).catch(function () {}).then(function () { setTimeout(loadNetworks, 3000); });
+  }
+
+  function choose(network) {
+    var same = chosen && network && chosen.ssid === network.ssid;
+    chosen = network;
+    if (!same) $("psk").value = "";
+    $("chosen").hidden = !network;
+    $("chosenName").textContent = network ? network.ssid : "";
+    $("typed").hidden = $("back").hidden = !!network;
+    $("secret").hidden = !!network && !network.lock;
+    $("detailsTitle").textContent = !network ? "Type your Wi‑Fi details" : !network.lock ? "Ready to connect" : "Type the password";
+    $("wrong").hidden = $("error").hidden = true;
+    $("connect").textContent = "Connect";
+    show("details");
+  }
+
+  function fail(message) {
+    $("error").textContent = message;
+    $("error").hidden = !message;
+  }
+
+  function editAgain(wrongPassword) {
+    attempt++;
+    $("wrong").hidden = !wrongPassword;
+    fail("");
+    $("connect").textContent = "Try again";
+    show("details");
+  }
+
+  function watch(id) {
+    var saved = Date.now(), answered = saved;
+    (function ask() {
+      var next = function (status) {
+        if (id !== attempt) return;
+        var now = Date.now();
+        if (status !== null) answered = now;
+        var result = resultView(status, now - answered, now - saved);
+        if (result === "wrong") return editAgain(true);
+        if (result) show(result);
+        if (result !== "connected") setTimeout(ask, 1000);
+      };
+      request("/wifistatus").then(function (reply) {
+        // Another network's sign-in page can answer once the phone has moved on.
+        return STATES.indexOf(reply.state) < 0 ? null : reply.state;
+      }).catch(function () { return null; }).then(next);
+    })();
+  }
+
+  $("details").onsubmit = function (event) {
+    event.preventDefault();
+    var ssid = chosen ? chosen.ssid : $("ssid").value;
+    var password = chosen && !chosen.lock ? "" : $("psk").value;
+    var problem = inputError(ssid, password, !!chosen && chosen.lock);
+    fail(problem);
+    if (problem) return;
+    $("wrong").hidden = true;
+    $("connect").disabled = true;
+    request("/wifisave", { method: "POST", body: new URLSearchParams({ ssid: ssid, psk: password }) }).then(function (reply) {
+      if (!reply.ok) return fail("The {{device}} didn’t accept that. Check the name and password.");
+      all(".joined", function (el) { el.textContent = ssid; });
+      if (document.activeElement) document.activeElement.blur();
+      show("connecting");
+      watch(++attempt);
+    }).catch(function () {
+      fail("Can’t reach the {{device}}. In your phone’s Wi‑Fi settings, check you’re still on " + $("hotspot").textContent + ", then try again.");
+    }).then(function () { $("connect").disabled = false; });
+  };
+
+  $("show").onchange = function () { $("psk").type = $("show").checked ? "text" : "password"; };
+  $("other").onclick = function () { choose(null); };
+  $("change").onclick = $("back").onclick = function () { show("list"); };
+  all(".again", function (el) { el.onclick = function () { editAgain(false); }; });
+  all(".relist", function (el) { el.onclick = function () { attempt++; show("list"); }; });
+  loadNetworks();
+})();
+</script>
+</body>
+</html>

@@ -35,7 +35,7 @@ external_components:
     # mipi_dsi overrides ESPHome's own copy for this build only: it fixes the
     # DSI PLL-reference abort on v3 silicon and adds the V2 panel's init table
     # (see components/mipi_dsi/README.md).
-    components: [gsl3680, remote_image, espframe, mipi_dsi]
+    components: [gsl3680, remote_image, espframe, mipi_dsi, captive_portal]
 
 # Target v3.1+ silicon (the device config sets true, for pre-v3 chips).
 esp32:

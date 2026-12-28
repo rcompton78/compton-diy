@@ -21,7 +21,7 @@ external_components:
   - source:
       type: local
       path: ../components
-    components: [remote_image, espframe]
+    components: [remote_image, espframe, captive_portal]
 
 wifi:
   ap:

@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string>
 
+#include "components/captive_portal/portal_helpers.h"
 #include "components/espframe/chip_revision.h"
 #include "components/espframe/date_utils.h"
 #include "components/espframe/configuration_contract_generated.h"
@@ -1664,7 +1665,68 @@ static void test_hw_jpeg_helpers() {
   assert(jfif_ycc_to_rgb565(128, 128, 128) == ((128 & 0xF8) << 8 | (128 & 0xFC) << 3 | (128 >> 3)));
 }
 
+static void test_captive_portal_json() {
+  using esphome::captive_portal::append_json_string;
+  std::string out;
+  append_json_string(out, " a\"b\\c<&\n\x01 \xF0\x9F\x8F\xA1 ");
+  assert(out == "\" a\\\"b\\\\c<&\\u000a\\u0001 \xF0\x9F\x8F\xA1 \"");
+}
+
+static void test_captive_portal_credentials() {
+  using esphome::captive_portal::credentials_error;
+  assert(credentials_error("Home", "") == nullptr);
+  assert(credentials_error(std::string(32, 'a'), std::string(64, 'b')) == nullptr);
+  assert(std::string(credentials_error("", "x")) == "name_missing");
+  assert(std::string(credentials_error(std::string(33, 'a'), "")) == "name_too_long");
+  assert(std::string(credentials_error("Home", std::string(65, 'b'))) == "password_too_long");
+}
+
+static void test_captive_portal_attempt() {
+  using esphome::captive_portal::ConnectionAttempt;
+  auto state = [](const ConnectionAttempt &attempt) { return std::string(attempt.state()); };
+  ConnectionAttempt attempt;
+  attempt.on_failure(ConnectionAttempt::REASON_AUTH_FAIL);
+  attempt.on_connected();
+  assert(state(attempt) == "idle");
+
+  attempt.begin("Home", "password");
+  uint8_t ssid[32] = "Home", password[64] = "password", old_password[64] = "passwor";
+  assert(attempt.matches(ssid, password));
+  assert(!attempt.matches(ssid, old_password));
+
+  // One failure proves nothing, and a disconnect before a new try isn't one.
+  attempt.on_failure(ConnectionAttempt::REASON_4WAY_HANDSHAKE_TIMEOUT);
+  for (int i = 0; i < 5; i++) attempt.on_failure(ConnectionAttempt::REASON_ASSOC_LEAVE);
+  assert(state(attempt) == "connecting");
+  attempt.on_failure(ConnectionAttempt::REASON_AUTH_FAIL);
+  assert(state(attempt) == "wrong_password");
+  attempt.on_connected();
+  assert(state(attempt) == "connected");
+
+  attempt.begin("Home", "password");
+  assert(state(attempt) == "connecting");
+  attempt.on_failure(ConnectionAttempt::REASON_NO_AP_FOUND);
+  attempt.on_failure(ConnectionAttempt::REASON_NO_AP_FOUND);
+  assert(state(attempt) == "not_found");
+
+  attempt.begin("Home", "password");
+  for (int i = 0; i < 3; i++) attempt.on_failure(200);
+  assert(state(attempt) == "connecting");
+  attempt.on_failure(200);
+  assert(state(attempt) == "failed");
+
+  // The longest values fill the chip's fields with no terminator.
+  attempt.begin(std::string(32, 'a'), std::string(64, 'b'));
+  uint8_t full_ssid[32], full_password[64];
+  memset(full_ssid, 'a', sizeof(full_ssid));
+  memset(full_password, 'b', sizeof(full_password));
+  assert(attempt.matches(full_ssid, full_password));
+}
+
 int main() {
+  test_captive_portal_json();
+  test_captive_portal_credentials();
+  test_captive_portal_attempt();
   test_date_and_url_helpers();
   test_duration_helpers();
   test_immich_body_helpers();

@@ -54,6 +54,15 @@
   ],
   "vendored": [
     {
+      "path": "components/captive_portal",
+      "name": "ESPHome captive_portal component",
+      "upstream": "https://github.com/esphome/esphome",
+      "revision": "2026.6.4",
+      "license": "GPL-3.0-or-later for C/C++ and MIT for Python",
+      "license_file": "components/captive_portal/LICENSE.md",
+      "local_changes": "Our own setup page and its status check; answers / before web_server and never logs the password. See the component's README."
+    },
+    {
       "path": "components/gsl3680",
       "name": "GSL3680 ESPHome touchscreen component",
       "upstream": "https://github.com/kvj/esphome",
