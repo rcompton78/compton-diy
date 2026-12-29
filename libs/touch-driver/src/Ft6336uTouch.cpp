@@ -1,6 +1,6 @@
 #include "Ft6336uTouch.h"
 
-#if defined(BOARD_FREENOVE_S3)
+#if defined(BOARD_FREENOVE_S3) || defined(BOARD_CYD_CAP)
 
 #include <algorithm>
 
@@ -29,4 +29,4 @@ bool Ft6336uTouch::read(TouchPoint& out) {
     return true;
 }
 
-#endif  // BOARD_FREENOVE_S3
+#endif  // BOARD_FREENOVE_S3 || BOARD_CYD_CAP

@@ -5,6 +5,24 @@
 **Branch**: feature/diy-102-media-room-ha-dashboard
 **Jira**: DIY-102 (In Progress)
 
+## Solved, 2026-12-29 (COM-195): read this first
+
+**The display works. Its pins were right all along; the driver settings were wrong.** Everything
+below about the pins being wrong or unknown is out of date, kept only as a record of what was tried.
+
+Confirmed on the board with a TFT_eSPI test program:
+
+- Board: marked "2.8 ESP32 240*320 V1.1", purple PCB, ESP32-D0WD-V3, 4MB flash, no PSRAM, CH340 USB
+- Display: ILI9341, 240x320, portrait with USB at the bottom. CLK 14, MOSI 13, MISO 12, CS 15, DC 2,
+  **no reset pin**. It needs the alternate ILI9341 init (TFT_eSPI's `ILI9341_2_DRIVER`), BGR colour
+  order and inversion **on** (HSPI, 27 MHz)
+- Backlight: GPIO21
+- Touch: FT6336 at I2C 0x38, SDA 33, SCL 32. Its reset on GPIO25 is an assumption
+- This is also COM-195's (DIY-93's) board. The card named an XPT2046, as the seller's listing did
+
+`apps/cyd-clock`'s `cyd-cap` env uses these settings. `display-touch-test.yaml` is now an ordinary
+ESPHome display and touch check instead of the GPIO sweep. No seller reply or multimeter is needed.
+
 ## What to do
 
 Building a 6-button ESPHome dashboard for the media room on a cheap AliExpress
@@ -39,7 +57,7 @@ touch are two separate unsolved problems; touch is done, display is not.
   wiring matches so far): CLK=GPIO14, MOSI=GPIO13, MISO=GPIO12, CS=GPIO15,
   DC=GPIO2
 
-**Not yet working — the open problem:**
+**Not working at the time (since solved, see the top):**
 - The display fill (`it.fill(...)`) never visibly renders on the panel,
   under any configuration tried so far. Backlight is confirmed lit (not the
   "totally dark" failure mode), so this isn't a backlight issue.
@@ -84,7 +102,7 @@ touch are two separate unsolved problems; touch is done, display is not.
      artifact), not evidence of real communication — the panel is not
      executing our writes at all, under any pin/driver combination tried
      so far.
-- **Conclusion**: at least one of the four core SPI signals (CLK=GPIO14,
+- **Conclusion at the time (wrong: these pins are correct, see the top)**: at least one of the four core SPI signals (CLK=GPIO14,
   MOSI=GPIO13, and whichever CS/DC assignment) is wrong for this specific
   board. We've exhausted the "matches the known CYD reference design"
   hypothesis in both CS/DC orientations across two driver ICs with no
@@ -179,7 +197,7 @@ touch are two separate unsolved problems; touch is done, display is not.
   created in a separate session — `feature/DIY-93-cyd-clock-blank-screen-
   2-8-board` — for an actual cyd-clock blank-screen bug on yet another
   board. Confirmed genuinely unrelated to DIY-102's board/problem, just a
-  coincidentally similar symptom name.)
+  coincidentally similar symptom name. **Correction, COM-195: it is the same board.**)
 
 ## Relevant files
 
@@ -281,7 +299,7 @@ Two findings, one useful, one a repeat dead end:
   continuity trace from the ESP32 module's labeled pins to the display
   ribbon connector (per "How to continue" #1 below).
 
-## How to continue
+## How to continue (out of date: the display works, see the top)
 
 **Session paused pending a reply from the AliExpress seller** (message
 sent asking for demo code/schematic, driver IC, exact display pins, and

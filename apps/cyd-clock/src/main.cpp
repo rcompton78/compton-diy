@@ -18,7 +18,7 @@
 #include "AdventAdminPage.h"
 #include "AdventCalendar.h"
 #include "AdventCalendarUi.h"
-#if defined(BOARD_FREENOVE_S3)
+#if defined(BOARD_FREENOVE_S3) || defined(BOARD_CYD_CAP)
 #include "Ft6336uTouch.h"
 #else
 #include "Xpt2046Touch.h"
@@ -824,7 +824,7 @@ static constexpr uint8_t RIGHT_ARM_KIND_TOY    = 2;
 
 // ── Hardware ──────────────────────────────────────────────────────────────────
 TFT_eSPI tft;
-#if defined(BOARD_FREENOVE_S3)
+#if defined(BOARD_FREENOVE_S3) || defined(BOARD_CYD_CAP)
 Ft6336uTouch touchDriver(TOUCH_SDA, TOUCH_SCL, TOUCH_RST, TOUCH_IRQ, 240, 320);
 #else
 Xpt2046Touch touchDriver(TOUCH_CS, TOUCH_IRQ, TOUCH_CLK, TOUCH_MISO, TOUCH_MOSI,

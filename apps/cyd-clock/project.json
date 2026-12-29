@@ -36,7 +36,7 @@
         { "env": "CAT_BUDDY_API_URL" },
         { "env": "CAT_BUDDY_API_TOKEN" }
       ],
-      "outputs": ["{projectRoot}/.pio/build/cyd", "{projectRoot}/.pio/build/freenove-s3"]
+      "outputs": ["{projectRoot}/.pio/build/cyd", "{projectRoot}/.pio/build/freenove-s3", "{projectRoot}/.pio/build/cyd-cap"]
     },
     "build-cyd": {
       "executor": "nx:run-commands",
@@ -100,6 +100,37 @@
         "cwd": "."
       }
     },
+    "build-cyd-cap": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "scripts/pio.sh run -d apps/cyd-clock -e cyd-cap",
+        "cwd": "."
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/src/**",
+        "{projectRoot}/include/**",
+        "{projectRoot}/platformio.ini",
+        "{workspaceRoot}/libs/weather-client/src/**",
+        "{workspaceRoot}/libs/weather-client/library.json",
+        "{workspaceRoot}/libs/ota-update-client/src/**",
+        "{workspaceRoot}/libs/ota-update-client/library.json",
+        "{workspaceRoot}/libs/touch-driver/src/**",
+        "{workspaceRoot}/libs/touch-driver/library.json",
+        "{workspaceRoot}/scripts/pio.sh",
+        { "env": "RELEASE_VERSION" },
+        { "env": "CAT_BUDDY_API_URL" },
+        { "env": "CAT_BUDDY_API_TOKEN" }
+      ],
+      "outputs": ["{projectRoot}/.pio/build/cyd-cap"]
+    },
+    "flash-cyd-cap": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "scripts/pio.sh run -d apps/cyd-clock -e cyd-cap -t upload",
+        "cwd": "."
+      }
+    },
     "build-fs": {
       "executor": "nx:run-commands",
       "options": {
@@ -127,10 +158,10 @@
     "release": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/esp-flasher/generate_release.py --project-dir apps/cyd-clock --name \"CYD Clock\" --build cyd:ESP32 --build freenove-s3:ESP32-S3 --version ${RELEASE_VERSION:-dev}",
+        "command": "python3 tools/esp-flasher/generate_release.py --project-dir apps/cyd-clock --name \"CYD Clock\" --build \"cyd:ESP32:CYD (ESP32-2432S028R, resistive touch)\" --build \"freenove-s3:ESP32-S3:Freenove ESP32-S3 2.8 inch\" --build \"cyd-cap:ESP32:2.8 ESP32 240*320 V1.1 (purple board, capacitive touch)\" --shared-manifest cyd --version ${RELEASE_VERSION:-dev}",
         "cwd": "."
       },
-      "dependsOn": ["build-cyd", "build-freenove-s3", "build-fs"]
+      "dependsOn": ["build-cyd", "build-freenove-s3", "build-cyd-cap", "build-fs"]
     }
   }
 }

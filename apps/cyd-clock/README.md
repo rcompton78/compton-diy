@@ -34,8 +34,10 @@ Flash it straight from your browser using the project's web flasher:
    the board connected over USB.
 2. Find the **CYD Clock** entry and pick the board variant that matches your
    hardware:
-   - **cyd** — ESP32-2432S028R ("Cheap Yellow Display")
-   - **freenove-s3** — Freenove ESP32-S3 2.8" display board
+   - **CYD** — ESP32-2432S028R ("Cheap Yellow Display")
+   - **Freenove ESP32-S3** — Freenove ESP32-S3 2.8" display board
+   - **2.8 ESP32 240\*320 V1.1** — purple AliExpress board with capacitive touch (that text
+     is printed on the board)
 3. Click **Connect**, select the serial port, and follow the prompts to flash.
 
 ## First boot
