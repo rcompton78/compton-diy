@@ -63,6 +63,7 @@ display:
     id: tft_display
     cs_pin: GPIO15
     dc_pin: GPIO2
+    data_rate: 27MHz  # the confirmed speed; ESPHome defaults to an untried 40MHz
     color_order: BGR
     invert_colors: true
     # Without PSRAM a full 16-bit frame buffer (153KB) doesn't fit in RAM.

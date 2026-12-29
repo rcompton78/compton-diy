@@ -64,6 +64,8 @@ Portrait 240×320, USB at bottom:
   dark about 15 s in every 27 s. A 100 s serial capture showed no reset
 - **OTA:** `cyd` is an ESP32 too, so this board polls `manifest-cyd-cap.json`, and the release
   passes `--shared-manifest cyd` to keep deployed clocks in `manifest.json`
+- **Flash:** 1,248,997 B, 95.3% of its 1.25MB app slot (`cyd` is at 94.4%), so this is now the
+  tightest build: measure new features against it
 - **On the board:** display and touch work, and a 30-minute serial capture showed no restart.
   Not yet checked: Wi-Fi reconnecting after a power cycle, touch at the right edge, and an OTA
   update (needs a published release with this board)

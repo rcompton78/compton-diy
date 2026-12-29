@@ -1,7 +1,7 @@
 # CYD Clock
 
-A desk clock firmware for the "Cheap Yellow Display" (ESP32-2432S028R) and
-Freenove ESP32-S3 2.8" boards. Shows the time, date, and local weather, and
+A desk clock firmware for the "Cheap Yellow Display" (ESP32-2432S028R),
+Freenove ESP32-S3 2.8" and AliExpress "2.8 ESP32 240\*320 V1.1" boards. Shows the time, date, and local weather, and
 includes a virtual pet cat you look after with the four buttons along the bottom of the screen
 (play, treat, water, and meds, which lights up only when the cat is sick), with
 gamified points/levels and a cosmetics store (colors, hats, glasses, chest badges, stuffies,
@@ -75,7 +75,7 @@ shows as Owned. A combo doesn't put anything on; pick its items in the Dressing 
 
 ## Staying up to date
 
-Both boards check GitHub for new firmware periodically and can download and install
+All boards check GitHub for new firmware periodically and can download and install
 updates automatically (toggle this at `/config/update` on the device's web UI, which
 also shows the current version and lets you trigger a manual check). You can also
 re-flash anytime via the web flasher above.
