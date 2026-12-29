@@ -1,5 +1,5 @@
 #pragma once
-#if defined(BOARD_FREENOVE_S3)
+#if defined(BOARD_FREENOVE_S3) || defined(BOARD_CYD_CAP)
 #include <FT6336U.h>
 
 #include "TouchDriver.h"
@@ -20,4 +20,4 @@ private:
     bool _swapXy, _invertX, _invertY;
     FT6336U _touch;
 };
-#endif  // BOARD_FREENOVE_S3
+#endif  // BOARD_FREENOVE_S3 || BOARD_CYD_CAP

@@ -1,124 +1,24 @@
-# Throwaway diagnostic for DIY-102 -- automated GPIO sweep to find the real
-# display CS pin. Bypasses ESPHome's spi:/display: components entirely and
-# manually bit-bangs a minimal ST7789/ILI9341-compatible init + white-fill
-# sequence (CASET/RASET/RAMWR are identical opcodes across both families) at
-# CLK=GPIO14, MOSI=GPIO13, DC=GPIO2 (corroborated by two independent
-# community boards in this same "2.8 ESP32 240*320" silkscreen family) while
-# cycling CS through a list of candidate GPIOs. Watch the physical screen:
-# whichever candidate makes it light up (even partially/garbled) is the real
-# CS pin. Each candidate gets a few seconds before moving to the next; it
-# logs which GPIO it's trying so the serial log and the screen stay in sync.
+# Display + touch check for the AliExpress "2.8 ESP32 240*320 V1.1" board (purple PCB,
+# plain ESP32, no PSRAM). Replaces the GPIO sweep that hunted for a display CS pin: the
+# pins were right all along, the panel needed a different driver setup (COM-195).
+#
+# Shows red, green and blue bars, and a yellow dot where the screen was last touched.
+# Portrait, USB at the bottom.
+#
+#   scripts/espframe-esphome.sh run docs/diy-102-bringup/display-touch-test.yaml --device /dev/ttyUSB0
+#
+# These settings come from the ones confirmed with TFT_eSPI (see HANDOFF.md) and the
+# Freenove S3's ESPHome config. This file itself compiles, but hasn't been run on the board.
 
 esphome:
   name: display-touch-test
   on_boot:
-    priority: -100
-    then:
-      - lambda: |-
-          const int clk = 14;
-          const int mosi = 13;
-          const int dc = 2;
-          const int reset = 4;
-          // GPIO4 (reset) must never appear here -- pulling it low as a CS
-          // candidate would hold the display in reset during that
-          // candidate's init/RAMWR writes, guaranteeing a false negative.
-          int cs_candidates[] = {15, 5, 27, 26, 25, 17, 16, 22, 19};
-          int num_candidates = 9;
-
-          pinMode(clk, OUTPUT);
-          pinMode(mosi, OUTPUT);
-          pinMode(dc, OUTPUT);
-          pinMode(reset, OUTPUT);
-          digitalWrite(clk, LOW);
-
-          auto spi_write_byte = [&](uint8_t b) {
-            for (int i = 0; i < 8; i++) {
-              digitalWrite(mosi, (b & 0x80) ? HIGH : LOW);
-              digitalWrite(clk, HIGH);
-              b <<= 1;
-              digitalWrite(clk, LOW);
-            }
-          };
-          auto send_cmd = [&](uint8_t cmd) {
-            digitalWrite(dc, LOW);
-            spi_write_byte(cmd);
-          };
-          auto send_data = [&](uint8_t data) {
-            digitalWrite(dc, HIGH);
-            spi_write_byte(data);
-          };
-
-          for (int idx = 0; idx < num_candidates; idx++) {
-            int cs = cs_candidates[idx];
-            pinMode(cs, OUTPUT);
-            digitalWrite(cs, HIGH);
-
-            ESP_LOGI("sweep", "[%d/%d] Trying CS=GPIO%d -- watch the screen now",
-                     idx + 1, num_candidates, cs);
-
-            // Hardware reset (shared across candidates -- harmless to repeat)
-            digitalWrite(reset, HIGH);
-            delay(10);
-            digitalWrite(reset, LOW);
-            delay(10);
-            digitalWrite(reset, HIGH);
+    # The panel wants ~120ms between SLPOUT and DISPON, which init_sequence can't express.
+    - priority: 790
+      then:
+        - lambda: |-
             delay(120);
-
-            digitalWrite(cs, LOW);
-            send_cmd(0x01);  // SWRESET
-            digitalWrite(cs, HIGH);
-            delay(150);
-
-            digitalWrite(cs, LOW);
-            send_cmd(0x11);  // SLPOUT
-            digitalWrite(cs, HIGH);
-            delay(120);
-
-            digitalWrite(cs, LOW);
-            send_cmd(0x3A);  // COLMOD
-            send_data(0x55); // 16bpp
-            digitalWrite(cs, HIGH);
-
-            digitalWrite(cs, LOW);
-            send_cmd(0x29);  // DISPON
-            digitalWrite(cs, HIGH);
-            delay(20);
-
-            // Address window: cols 0-239, rows 0-39 (a strip, not full
-            // screen, to keep each attempt fast)
-            digitalWrite(cs, LOW);
-            send_cmd(0x2A);  // CASET
-            send_data(0x00); send_data(0x00); send_data(0x00); send_data(0xEF);
-            digitalWrite(cs, HIGH);
-
-            digitalWrite(cs, LOW);
-            send_cmd(0x2B);  // RASET
-            send_data(0x00); send_data(0x00); send_data(0x00); send_data(0x27);
-            digitalWrite(cs, HIGH);
-
-            digitalWrite(cs, LOW);
-            send_cmd(0x2C);  // RAMWR
-            digitalWrite(dc, HIGH);
-            for (long i = 0; i < 240L * 40L; i++) {
-              spi_write_byte(0xFF);
-              spi_write_byte(0xFF);
-              if (i % 2000 == 0) {
-                App.feed_wdt();
-              }
-            }
-            digitalWrite(cs, HIGH);
-
-            ESP_LOGI("sweep", "[%d/%d] Filled with CS=GPIO%d", idx + 1, num_candidates, cs);
-            // A single delay(5000) blocks the main loop task for the full
-            // 5s without feeding the watchdog, tripping ESP-IDF's 5s task
-            // watchdog and rebooting before ever reaching later candidates.
-            // Chunk it into short slices with feed_wdt() between each.
-            for (int w = 0; w < 50; w++) {
-              delay(100);
-              App.feed_wdt();
-            }
-          }
-          ESP_LOGI("sweep", "Sweep complete -- note which GPIO (if any) showed white");
+            id(tft_display).command(0x29);  // DISPON
 
 esp32:
   board: esp32dev
@@ -140,8 +40,77 @@ light:
     id: backlight
     restore_mode: ALWAYS_ON
 
-# touchscreen: omitted for this test -- ESPHome's touchscreen component
-# requires a display: component to be declared, which we're deliberately
-# not using here (bypassed for the manual GPIO sweep above). Touch is
-# already separately confirmed working; add it back once display pins are
-# known.
+spi:
+  clk_pin: GPIO14
+  mosi_pin: GPIO13
+  miso_pin: GPIO12
+
+i2c:
+  sda: GPIO33
+  scl: GPIO32
+
+globals:
+  - id: touch_x
+    type: int
+    initial_value: "-1"
+  - id: touch_y
+    type: int
+    initial_value: "-1"
+
+display:
+  - platform: ili9xxx
+    model: CUSTOM
+    id: tft_display
+    cs_pin: GPIO15
+    dc_pin: GPIO2
+    data_rate: 27MHz  # the confirmed speed; ESPHome defaults to an untried 40MHz
+    color_order: BGR
+    invert_colors: true
+    # Without PSRAM a full 16-bit frame buffer (153KB) doesn't fit in RAM.
+    color_palette: 8BIT
+    update_interval: 200ms
+    transform:
+      mirror_x: true
+    dimensions:
+      width: 240
+      height: 320
+    # The alternate ILI9341 init (TFT_eSPI's ILI9341_2_DRIVER), as on the Freenove S3.
+    init_sequence:
+      - [0xCF, 0x00, 0xC1, 0x30]
+      - [0xED, 0x64, 0x03, 0x12, 0x81]
+      - [0xE8, 0x85, 0x00, 0x78]
+      - [0xCB, 0x39, 0x2C, 0x00, 0x34, 0x02]
+      - [0xF7, 0x20]
+      - [0xEA, 0x00, 0x00]
+      - [0xC0, 0x10]
+      - [0xC1, 0x00]
+      - [0xC5, 0x30, 0x30]
+      - [0xC7, 0xB7]
+      - [0x3A, 0x55]
+      - [0x36, 0x08]
+      - [0xB1, 0x00, 0x1A]
+      - [0xB6, 0x08, 0x82, 0x27]
+      - [0xF2, 0x00]
+      - [0x26, 0x01]
+      - [0xE0, 0x0F, 0x2A, 0x28, 0x08, 0x0E, 0x08, 0x54, 0xA9, 0x43, 0x0A, 0x0F, 0x00, 0x00, 0x00, 0x00]
+      - [0xE1, 0x00, 0x15, 0x17, 0x07, 0x11, 0x06, 0x2B, 0x56, 0x3C, 0x05, 0x10, 0x0F, 0x3F, 0x3F, 0x0F]
+      - [0x2B, 0x00, 0x00, 0x01, 0x3F]
+      - [0x2A, 0x00, 0x00, 0x00, 0xEF]
+      - [0x11]
+      - [0x29]
+      - [0x00]  # terminator, required (see CLAUDE.md's ili9xxx note)
+    lambda: |-
+      it.filled_rectangle(0, 200, 80, 60, Color(255, 0, 0));
+      it.filled_rectangle(80, 200, 80, 60, Color(0, 255, 0));
+      it.filled_rectangle(160, 200, 80, 60, Color(0, 0, 255));
+      if (id(touch_x) >= 0) it.filled_circle(id(touch_x), id(touch_y), 6, Color(255, 255, 0));
+
+# Polled: the touch interrupt pin isn't known. Never set it to GPIO21, that's the backlight.
+touchscreen:
+  - platform: ft63x6
+    display: tft_display
+    on_touch:
+      - lambda: |-
+          id(touch_x) = touch.x;
+          id(touch_y) = touch.y;
+          ESP_LOGI("touch", "x=%d y=%d", touch.x, touch.y);

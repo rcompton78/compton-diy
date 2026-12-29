@@ -1,7 +1,7 @@
 # CYD Clock
 
-A desk clock firmware for the "Cheap Yellow Display" (ESP32-2432S028R) and
-Freenove ESP32-S3 2.8" boards. Shows the time, date, and local weather, and
+A desk clock firmware for the "Cheap Yellow Display" (ESP32-2432S028R),
+Freenove ESP32-S3 2.8" and AliExpress "2.8 ESP32 240\*320 V1.1" boards. Shows the time, date, and local weather, and
 includes a virtual pet cat you look after with the four buttons along the bottom of the screen
 (play, treat, water, and meds, which lights up only when the cat is sick), with
 gamified points/levels and a cosmetics store (colors, hats, glasses, chest badges, stuffies,
@@ -34,8 +34,10 @@ Flash it straight from your browser using the project's web flasher:
    the board connected over USB.
 2. Find the **CYD Clock** entry and pick the board variant that matches your
    hardware:
-   - **cyd** — ESP32-2432S028R ("Cheap Yellow Display")
-   - **freenove-s3** — Freenove ESP32-S3 2.8" display board
+   - **CYD** — ESP32-2432S028R ("Cheap Yellow Display")
+   - **Freenove ESP32-S3** — Freenove ESP32-S3 2.8" display board
+   - **2.8 ESP32 240\*320 V1.1** — purple AliExpress board with capacitive touch (that text
+     is printed on the board)
 3. Click **Connect**, select the serial port, and follow the prompts to flash.
 
 ## First boot
@@ -73,7 +75,7 @@ shows as Owned. A combo doesn't put anything on; pick its items in the Dressing 
 
 ## Staying up to date
 
-Both boards check GitHub for new firmware periodically and can download and install
+All boards check GitHub for new firmware periodically and can download and install
 updates automatically (toggle this at `/config/update` on the device's web UI, which
 also shows the current version and lets you trigger a manual check). You can also
 re-flash anytime via the web flasher above.

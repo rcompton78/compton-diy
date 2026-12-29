@@ -27,8 +27,11 @@ ESPFRAME = [
     build("guition-esp32-p4-jc8012p4a1", "ESP32-P4", "Guition ESP32-P4 JC8012P4A1"),
 ]
 
-# cyd-clock's shape: one board per chip.
-CYD_CLOCK = [build("cyd", "ESP32"), build("freenove-s3", "ESP32-S3")]
+# An app with one board per chip.
+UNIQUE_CHIPS = [build("board-a", "ESP32"), build("board-b", "ESP32-S3")]
+
+# cyd-clock's real shape: two ESP32 boards and one ESP32-S3.
+CYD_CLOCK = [build("cyd", "ESP32"), build("freenove-s3", "ESP32-S3"), build("cyd-cap", "ESP32")]
 
 
 class ManifestTests(unittest.TestCase):
@@ -65,7 +68,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(m["builds"][0]["parts"], [{"path": b["bin"], "offset": 0}])
 
     def test_unique_chips_keep_one_shared_manifest(self):
-        per_device = gr.write_manifests("CYD Clock", "1", CYD_CLOCK, self.dir)
+        per_device = gr.write_manifests("App", "1", UNIQUE_CHIPS, self.dir)
         self.assertFalse(per_device)
         self.assertEqual([b["chipFamily"] for b in self.read("manifest.json")["builds"]],
                          ["ESP32", "ESP32-S3"])
@@ -80,6 +83,16 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual([b["ota"]["path"] for b in shared], ["app-crowpanel-5-ota.bin"])
         self.assertEqual(self.read("manifest-freenove-s3.json")["builds"][0]["ota"]["path"],
                          "app-freenove-s3-ota.bin")
+
+    def test_shared_env_also_keeps_unique_chips_in_the_shared_manifest(self):
+        # COM-195: deployed cyd and freenove-s3 clocks both poll manifest.json, so
+        # adding cyd-cap (also ESP32) must drop neither.
+        gr.write_manifests("CYD Clock", "1", CYD_CLOCK, self.dir, shared_envs=["cyd"])
+        shared = self.read("manifest.json")["builds"]
+        self.assertEqual([b["ota"]["path"] for b in shared],
+                         ["app-cyd-ota.bin", "app-freenove-s3-ota.bin"])
+        self.assertEqual([b["ota"]["path"] for b in self.read("manifest-cyd-cap.json")["builds"]],
+                         ["app-cyd-cap-ota.bin"])
 
     def test_shared_envs_still_reject_two_builds_on_one_chip(self):
         with self.assertRaisesRegex(ValueError, "ESP32-S3"):
@@ -112,7 +125,7 @@ class FlasherHtmlTests(unittest.TestCase):
             self.assertIn(b["label"], html)
 
     def test_single_button_uses_shared_manifest(self):
-        html = self.render(CYD_CLOCK, False)
+        html = self.render(UNIQUE_CHIPS, False)
         self.assertNotIn("{{", html)
         self.assertEqual(html.count("<esp-web-install-button"), 1)
         self.assertIn('manifest="manifest.json"', html)

@@ -52,6 +52,25 @@ Portrait 240×320, USB at bottom:
 - Touch, backlight, and full app (clock/weather/config UI) confirmed working
 - Flash: `pnpm nx run cyd-clock:flash-freenove-s3`
 
+## AliExpress "2.8 ESP32 240*320 V1.1" Bring-up (COM-195)
+
+- `cyd-cap` env: purple PCB, ESP32-D0WD-V3, 4MB flash, no PSRAM, CH340 at `/dev/ttyUSB0`
+- **Blank screen cause:** wrong display driver. The pins match the CYD (CLK 14, MOSI 13, MISO 12,
+  CS 15, DC 2, no reset, backlight 21), but the panel is an ILI9341 that needs TFT_eSPI's
+  `ILI9341_2_DRIVER` init with BGR and inversion on, not the CYD's ST7789
+- **Touch:** FT6336 at I2C 0x38 (SDA 33, SCL 32), not the XPT2046 the seller lists. Reset on
+  GPIO 25 is assumed
+- **"Keeps restarting":** the hello-world test looped through backlight pins, leaving the screen
+  dark about 15 s in every 27 s. A 100 s serial capture showed no reset
+- **OTA:** `cyd` is an ESP32 too, so this board polls `manifest-cyd-cap.json`, and the release
+  passes `--shared-manifest cyd` to keep deployed clocks in `manifest.json`
+- **Flash:** 1,248,997 B, 95.3% of its 1.25MB app slot (`cyd` is at 94.4%), so this is now the
+  tightest build: measure new features against it
+- **On the board:** display and touch work, and a 30-minute serial capture showed no restart.
+  Not yet checked: Wi-Fi reconnecting after a power cycle, touch at the right edge, and an OTA
+  update (needs a published release with this board)
+- Flash: `pnpm nx run cyd-clock:flash-cyd-cap`
+
 ## Known Issues
 
 ### Weather Not Showing
@@ -1478,7 +1497,7 @@ pnpm setup
 pnpm nx run cyd-clock:build
 
 # Flash firmware
-pnpm nx run cyd-clock:flash-cyd
+pnpm nx run cyd-clock:flash-cyd      # or flash-cyd-cap / flash-freenove-s3
 
 # Flash filesystem (only needed if data/ changes)
 pnpm nx run cyd-clock:flash-fs
@@ -1491,6 +1510,6 @@ pnpm nx run cyd-clock:monitor
 
 - Triggers on every push to `master`
 - Builds and packages every project (`nx run-many`) so the web flasher index always stays complete; a GitHub Release is only created if `nx affected` finds a project with a `release` target changed since the prior commit
-- `release` target builds both `cyd` and `freenove-s3` envs and packages a `.bin`/manifest entry for each
+- `release` target builds the `cyd`, `freenove-s3` and `cyd-cap` envs and packages a `.bin`/manifest entry for each
 - Deploys web flasher to GitHub Pages: `https://rcompton78.github.io/compton-diy/`
 - `NPM_TOKEN` secret set on repo for Bytesafe `@compton` registry

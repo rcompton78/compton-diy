@@ -23,6 +23,24 @@
 #define TOUCH_RST 18
 #define TOUCH_IRQ 17
 
+#elif defined(BOARD_CYD_CAP)
+
+#define TFT_BACKLIGHT_PIN 21
+
+// Release asset filename for this board, set by tools/esp-flasher/generate_release.py
+#define OTA_ASSET_NAME "cyd-clock-cyd-cap-ota.bin"
+// This board shares the ESP32 chipFamily with `cyd`, so the shared manifest.json can only
+// list one of them (`cyd`, already deployed): this one polls its own (COM-195).
+#define OTA_MANIFEST_URL "https://rcompton78.github.io/compton-diy/cyd-clock/manifest-cyd-cap.json"
+
+// Touch (I2C) — FT6336 capacitive touch, polled. The interrupt line isn't identified:
+// 36 is an input-only pin, so the driver setting it to INPUT is harmless. Never use 21
+// (other boards' touch interrupt) here, it's the backlight.
+#define TOUCH_SDA 33
+#define TOUCH_SCL 32
+#define TOUCH_RST 25
+#define TOUCH_IRQ 36
+
 #else
 
 #define TFT_BACKLIGHT_PIN 21
@@ -62,7 +80,9 @@
 // than the GitHub Releases API, so a release that only touched another app in
 // this monorepo can't make this check fail — see libs/ota-update-client.
 #define UPDATE_CHECK_INTERVAL_MS (60 * 60 * 1000UL)  // 1 hour
+#ifndef OTA_MANIFEST_URL  // a board that can't use the shared manifest sets its own above
 #define OTA_MANIFEST_URL "https://rcompton78.github.io/compton-diy/cyd-clock/manifest.json"
+#endif
 
 // Flash sales (DIY-79). cat-buddy-api (DIY-59, compton-apps repo) is the source of truth
 // for which item is on sale and its start/end window; the device polls GET
