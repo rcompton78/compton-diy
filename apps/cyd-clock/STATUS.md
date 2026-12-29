@@ -1476,6 +1476,26 @@ host.
 - **Flash** (against master d2b61a0): `cyd` 1,236,685 → 1,237,249 B (+564 B, 94.4%),
   `freenove-s3` 1,190,321 → 1,190,885 B (+564 B, 35.6%).
 
+## Button-Strip Colours (COM-888, 2026-12-29)
+
+- Eight colours for the care-button strip, 40 points each, in a new "Button Strip" store section
+  and Dressing Room group: Dusty Blue, Baby Blue, Lavender, Flamingo Pink, Lemon Yellow, Apple
+  Green, Tangerine and Cream, matching the blankets. The black strip stays as the free default.
+- The background takes the colour and the buttons a very dark shade of it. Icons straight on the
+  colour were unreadable (contrast about 1.0 for the fish on Tangerine and the droplet on
+  Lavender). On the dark buttons every icon is at least as readable as on the default strip, which
+  `host-tests/test_strip_colors.cpp` checks for every entry of `STRIP_COLORS[]`.
+- Saved as `stripColors`, `stripColorEquipped` and `seenStripColors`. Configs and backups without
+  them load as the default. Restoring such a backup onto a clock that already owns colours keeps
+  them, like every other missing key.
+- Advent gifts save the category number, and the ninth catalog moved the Right Arm Slot's from 8 to
+  9, so `adventGiftCode()` keeps its saved code at 8.
+- **Flash** (against master e7caff9): `cyd` 1,237,249 → 1,238,541 B (+1,292 B, 94.5%), `cyd-cap`
+  1,248,997 → 1,250,265 B (+1,268 B, 95.4%), `freenove-s3` 1,190,885 → 1,192,157 B (+1,272 B).
+- Checked on a `cyd-cap`: every button is readable on all eight colours, and buying, swapping,
+  restarting and restoring a backup all work. The `cyd` and `freenove-s3` screens use the same
+  colour values but haven't been looked at.
+
 ## Branch & Files
 
 - Branch: `feature/DIY-1-cyd-clock-weather-timer`

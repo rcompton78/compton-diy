@@ -12,3 +12,8 @@ CXX="${CXX:-g++}"
     "$APP_DIR/host-tests/test_advent_admin_page.cpp" \
     -o "$OUT_DIR/test_advent_admin_page"
 "$OUT_DIR/test_advent_admin_page"
+
+"$CXX" -std=gnu++17 -Wall -Wextra -Werror -I"$APP_DIR/src" \
+    "$APP_DIR/host-tests/test_strip_colors.cpp" \
+    -o "$OUT_DIR/test_strip_colors"
+"$OUT_DIR/test_strip_colors"

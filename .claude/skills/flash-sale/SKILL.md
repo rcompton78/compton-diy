@@ -40,6 +40,7 @@ rather than trusting a hardcoded list here, since the catalogs grow over time:
 
 ```bash
 grep -A3 'CAT_COLORS\[\] = {\|STUFFIES\[\] = {\|BLANKET_COLORS\[\] = {\|ROOM_THEMES\[\] = {\|ACCESSORIES\[\] = {' apps/cyd-clock/src/main.cpp
+grep -A12 'STRIP_COLORS\[\] = {' apps/cyd-clock/src/StripColors.h
 ```
 
 Plus two special cases not from a catalog array: `right_arm_slot` (the one-time
