@@ -126,6 +126,9 @@ void ConfigManager::fromJson(JsonDocument& doc) {
     _config.ownedBadges        = doc["badges"]             | _config.ownedBadges;
     _config.equippedBadge      = doc["badgeEquipped"]      | _config.equippedBadge;
     _config.seenBadgeCount     = doc["seenBadges"]         | _config.seenBadgeCount;
+    _config.ownedStripColors    = doc["stripColors"]        | _config.ownedStripColors;
+    _config.equippedStripColor  = doc["stripColorEquipped"] | _config.equippedStripColor;
+    _config.seenStripColorCount = doc["seenStripColors"]    | _config.seenStripColorCount;
     if (doc["catNames"].is<JsonArrayConst>()) {
         JsonArrayConst arr = doc["catNames"];
         int i = 0;
@@ -251,6 +254,9 @@ void ConfigManager::toJson(JsonDocument& doc) const {
     doc["badges"]             = _config.ownedBadges;
     doc["badgeEquipped"]      = _config.equippedBadge;
     doc["seenBadges"]         = _config.seenBadgeCount;
+    doc["stripColors"]        = _config.ownedStripColors;
+    doc["stripColorEquipped"] = _config.equippedStripColor;
+    doc["seenStripColors"]    = _config.seenStripColorCount;
     {
         JsonArray arr = doc["catNames"].to<JsonArray>();
         for (int i = 0; i < CAT_NAME_SLOTS; i++) arr.add(_config.catNames[i]);

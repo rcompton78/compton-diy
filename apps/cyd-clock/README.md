@@ -55,8 +55,8 @@ You can revisit settings, the cosmetics store, backups, and firmware update opti
 any time afterward at the same IP address.
 
 The store opens on a menu with your points balance and one button per section (Combos,
-Cat Colors, Stuffies, Blankets, Room Themes, Head, Glasses, Badges, Toys and the Right Arm
-Slot). Each button opens that section's own page, and buying something keeps you on it.
+Cat Colors, Stuffies, Blankets, Room Themes, Head, Glasses, Badges, Toys, Button Strip and the
+Right Arm Slot). Each button opens that section's own page, and buying something keeps you on it.
 A section with an item on flash sale is marked **SALE** in the menu. The first button, **All**,
 lists every section except Combos on one page, like the store before it had a menu, and buying
 from it keeps you on All.
@@ -65,6 +65,10 @@ After a firmware update adds store items, their section's button and the items t
 marked **NEW**. Opening that section clears its NEW (opening All clears every section), and the
 other sections keep theirs. The points balance on the clock flashes cyan until every section
 marked NEW has been opened.
+
+**Button Strip** sells colours for the bar of buttons at the bottom of the screen, 40 points
+each. A colour goes on as soon as you buy it; switch between the ones you own, or back to the
+free default, in the Dressing Room.
 
 Combos sell a few matching items together for about 20% off, e.g. Pretty in Pink (Pink
 cat, Hot Pink Bow, Pink-Rim Sunglasses, Hot Pink blanket and Flamingo Pink room) for 225

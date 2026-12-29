@@ -18,6 +18,7 @@
 #include "AdventAdminPage.h"
 #include "AdventCalendar.h"
 #include "AdventCalendarUi.h"
+#include "StripColors.h"
 #if defined(BOARD_FREENOVE_S3) || defined(BOARD_CYD_CAP)
 #include "Ft6336uTouch.h"
 #else
@@ -75,6 +76,7 @@ static constexpr uint32_t STORE_COST_SYLVEON  = 300;  // same top tier as Pikach
 static constexpr uint32_t STORE_COST_UMBREON  = 300;  // same top tier as Pikachu/Eevee/Sylveon — also a licensed-character premium
 static constexpr uint32_t STORE_COST_BLANKET  = 40;  // per blanket color
 static constexpr uint32_t STORE_COST_ROOM_THEME = 40;  // per flat-color room theme, matches blanket pricing
+static constexpr uint32_t STORE_COST_STRIP_COLOR = 40;  // per button-strip color (COM-888), matches blanket pricing
 static constexpr uint32_t STORE_COST_STARRY_NIGHT = 200;  // premium: has real art (moon + stars), not just a flat fill
 static constexpr uint32_t STORE_COST_SIX_SEVEN = 200;  // premium: has real art (rotated digit pairs), not just a flat fill
 static constexpr uint32_t STORE_COST_SKY = 200;  // premium: has real art (clouds + rainbow), not just a flat fill
@@ -124,20 +126,13 @@ static constexpr uint16_t C_GLASSES_RIM  = 0xFC18;  // pink rim (same pink famil
 static constexpr uint16_t C_GLASSES_LENS = 0x2945;  // dark tinted lens — same charcoal as C_DARK
 static constexpr uint16_t C_DARK  = 0x2945;  // charcoal
 static constexpr uint16_t C_SEP   = 0x39E7;  // separator
-static constexpr uint16_t C_BTN   = 0x2965;  // button bg
-static constexpr uint16_t C_BTN_OFF  = 0x10C3;  // button bg while it does nothing (see careButtonActive())
-static constexpr uint16_t C_ICON_OFF = 0x528A;  // its icon
-static constexpr uint16_t C_STRIP_BG = TFT_BLACK;  // behind the care buttons
+// The care-button strip's colors, icons included, are in StripColors.h (COM-888).
 static constexpr uint16_t C_BACT  = 0x065F;  // active button
 static constexpr uint16_t C_DIM   = 0x7BEF;  // dim text
-static constexpr uint16_t C_FISH   = 0xFD20;  // treat button fish (orange)
 static constexpr uint16_t C_RUMBLE = 0xFC98;  // hunger line animation (warm peach)
-static constexpr uint16_t C_YARN   = 0xF811;  // play button yarn ball (magenta/berry)
 static constexpr uint16_t C_ZZZ    = 0x7BFF;  // boredom "Zz" overlay (dim blue-gray)
 static constexpr uint16_t C_SLEEP_DIM = 0x632C;  // dim gray-blue, for the sleep-screen clock (~40% brightness)
 static constexpr uint16_t C_SICK   = 0x9E66;  // queasy cheek blush (sickly green)
-static constexpr uint16_t C_MEDS   = 0xF800;  // meds button cross (red)
-static constexpr uint16_t C_WATER  = 0x04FF;  // water button droplet (blue)
 static constexpr uint16_t C_NEW_ITEM = 0x07FF;  // points balance flash color, hinting at an unseen store item (cyan)
 static constexpr uint16_t C_BEAR     = 0x9A46;  // teddy bear peeking out beside the head (brown)
 static constexpr uint16_t C_BUNNY    = 0xC618;  // grey bunny peeking out beside the head (grey)
@@ -1713,6 +1708,13 @@ static int equippedBadgeIndex() {
         if (owned & (1 << i)) return i;
     }
     return -1;
+}
+
+// The equipped button-strip color (COM-888), or -1 for the free default. Unlike the resolvers
+// above it never falls back to another owned color, so one won from the Advent calendar doesn't
+// put itself on.
+static int equippedStripColorIndex() {
+    return resolveStripColor(configMgr.config().ownedStripColors, configMgr.config().equippedStripColor);
 }
 
 // Resolver for the right-arm slot's toy sub-category (DIY-110) — mirrors
@@ -3923,38 +3925,39 @@ static void drawBoredomZzz(int cx, int cy, bool show) {
 }
 
 // The care-button strip's icons, each centred on (cx, CARE_ICON_CY). `lit` false draws the icon as
-// a flat grey shape, for a button that does nothing right now (see drawCareStrip()).
-static void drawTreatIcon(int cx, bool lit) {
+// a flat grey shape, for a button that does nothing right now (see drawCareStrip()). `btn` is the
+// color of the button behind it, for the details that show the button through the icon.
+static void drawTreatIcon(int cx, bool lit, uint16_t btn) {
     // Fish: body ellipse, tail triangle, eye dot
     const uint16_t body = lit ? C_FISH : C_ICON_OFF;
     const int fcx = cx - 6, fcy = CARE_ICON_CY;
     tft.fillEllipse(fcx, fcy, 10, 7, body);
     tft.fillTriangle(fcx + 10, fcy, fcx + 22, fcy - 7, fcx + 22, fcy + 7, body);
-    tft.fillCircle(fcx - 5, fcy - 2, 2, lit ? TFT_BLACK : C_BTN_OFF);
+    tft.fillCircle(fcx - 5, fcy - 2, 2, lit ? TFT_BLACK : btn);
 }
 
-static void drawPlayIcon(int cx, bool lit) {
+static void drawPlayIcon(int cx, bool lit, uint16_t btn) {
     // Yarn ball: filled circle body, crossing "wound yarn" lines, loose end
-    const uint16_t yarn = lit ? C_YARN : C_ICON_OFF, wound = lit ? C_BTN : C_BTN_OFF;
+    const uint16_t yarn = lit ? C_YARN : C_ICON_OFF;
     const int cy = CARE_ICON_CY;
     tft.fillCircle(cx, cy, 10, yarn);
-    tft.drawLine(cx - 8, cy - 5, cx + 8, cy + 5, wound);
-    tft.drawLine(cx - 8, cy + 5, cx + 8, cy - 5, wound);
-    tft.drawLine(cx - 6, cy,     cx + 6, cy,     wound);
+    tft.drawLine(cx - 8, cy - 5, cx + 8, cy + 5, btn);
+    tft.drawLine(cx - 8, cy + 5, cx + 8, cy - 5, btn);
+    tft.drawLine(cx - 6, cy,     cx + 6, cy, btn);
     tft.drawLine(cx + 8, cy + 6, cx + 14, cy + 10, yarn);
 }
 
-static void drawMedsIcon(int cx, bool lit) {
+static void drawMedsIcon(int cx, bool lit, uint16_t btn) {
     // Pill bottle: rounded rect body + cap, red cross on the front
-    const uint16_t cross = lit ? C_MEDS : C_BTN_OFF;
+    const uint16_t cross = lit ? C_MEDS : btn;
     const int bx = cx - 12, by = CARE_ICON_CY - 9;
-    tft.fillRoundRect(bx, by, 24, 22, 4, lit ? TFT_WHITE : C_ICON_OFF);
-    tft.fillRect(bx + 4, by - 4, 16, 5, lit ? C_DIM : C_ICON_OFF);
+    tft.fillRoundRect(bx, by, 24, 22, 4, lit ? C_MEDS_BOTTLE : C_ICON_OFF);
+    tft.fillRect(bx + 4, by - 4, 16, 5, lit ? C_MEDS_CAP : C_ICON_OFF);
     tft.fillRect(bx + 10, by + 6, 4, 10, cross);
     tft.fillRect(bx + 7, by + 9, 10, 4, cross);
 }
 
-static void drawWaterIcon(int cx, bool lit) {
+static void drawWaterIcon(int cx, bool lit, uint16_t /*btn*/) {
     // Water droplet: triangle tip + rounded body
     const uint16_t col = lit ? C_WATER : C_ICON_OFF;
     const int wcy = CARE_ICON_CY - 5;
@@ -3971,18 +3974,21 @@ static bool careButtonActive(CareButton b) {
 
 // The care-button strip along the bottom of the screen (COM-887). Only repainted when a button's
 // active state changes (see loop()) or the whole screen was wiped, so care animations never
-// flicker it.
+// flicker it. Anything that changes the equipped strip color must set dirty.strip.
 static void drawCareStrip() {
-    static void (*const ICONS[CARE_BTN_COUNT])(int cx, bool lit) = {
+    static void (*const ICONS[CARE_BTN_COUNT])(int cx, bool lit, uint16_t btn) = {
         drawPlayIcon, drawTreatIcon, drawWaterIcon, drawMedsIcon,  // CareButton order
     };
-    tft.fillRect(0, STRIP_Y, 240, STRIP_H, C_STRIP_BG);
+    const int color = equippedStripColorIndex();
+    const StripPalette& palette = color >= 0 ? STRIP_COLORS[color].palette : STRIP_DEFAULT;
+    tft.fillRect(0, STRIP_Y, 240, STRIP_H, palette.base);
     tft.drawFastHLine(0, STRIP_Y, 240, C_SEP);
     for (int i = 0; i < CARE_BTN_COUNT; i++) {
         const bool lit = careButtonActive((CareButton)i);
+        const uint16_t btn = lit ? palette.btn : palette.btnOff;
         const int x = i * CARE_SLOT_W;
-        tft.fillRoundRect(x + CARE_BTN_MARGIN, CARE_BTN_Y, CARE_BTN_W, CARE_BTN_H, 6, lit ? C_BTN : C_BTN_OFF);
-        ICONS[i](x + CARE_SLOT_W / 2, lit);
+        tft.fillRoundRect(x + CARE_BTN_MARGIN, CARE_BTN_Y, CARE_BTN_W, CARE_BTN_H, 6, btn);
+        ICONS[i](x + CARE_SLOT_W / 2, lit, btn);
     }
 }
 
@@ -4788,7 +4794,7 @@ static constexpr int STORE_COMBO_MAX_ITEMS = maxComboItemsFrom(0);
 // The Advent calendar's store and flash-sale id (COM-655). It isn't in a catalog, so it's pushed
 // on its own below, like "right_arm_slot".
 static constexpr char ADVENT_CALENDAR_ID[] = "advent_calendar";
-static constexpr int STORE_ITEM_ID_COUNT = CAT_COLOR_COUNT + ACCESSORY_COUNT + GLASSES_COUNT + BADGE_COUNT + STUFFY_COUNT + TOY_COUNT + BLANKET_COLOR_COUNT + ROOM_THEME_COUNT + 1 + STORE_COMBO_COUNT + 1;
+static constexpr int STORE_ITEM_ID_COUNT = CAT_COLOR_COUNT + ACCESSORY_COUNT + GLASSES_COUNT + BADGE_COUNT + STUFFY_COUNT + TOY_COUNT + BLANKET_COLOR_COUNT + ROOM_THEME_COUNT + STRIP_COLOR_COUNT + 1 + STORE_COMBO_COUNT + 1;
 static int collectStoreItemIds(const char** ids, int cap) {
     int n = 0;
     auto push = [&](const char* id) {
@@ -4807,6 +4813,7 @@ static int collectStoreItemIds(const char** ids, int cap) {
     for (int i = 0; i < TOY_COUNT; i++) push(TOYS[i].id);
     for (int i = 0; i < BLANKET_COLOR_COUNT; i++) push(BLANKET_COLORS[i].id);
     for (int i = 0; i < ROOM_THEME_COUNT; i++) push(ROOM_THEMES[i].id);
+    for (int i = 0; i < STRIP_COLOR_COUNT; i++) push(STRIP_COLORS[i].id);
     push("right_arm_slot");
     for (int i = 0; i < STORE_COMBO_COUNT; i++) push(STORE_COMBOS[i].id);
     push(ADVENT_CALENDAR_ID);
@@ -6209,6 +6216,9 @@ static const char CONFIG_DRESS_HTML[] PROGMEM = R"html(<!DOCTYPE html>
 <h3>Badges - Chest</h3>
 %%BADGE_OPTIONS%%
 
+<h3>Button Strip</h3>
+%%STRIP_OPTIONS%%
+
 <button type="submit" style="width:100%;margin-top:8px">Save</button>
 </form>
 </body></html>
@@ -6443,7 +6453,7 @@ static void handleConfigCityGet() {
     sendHtmlPage(page);
 }
 
-// The eight item catalogs, as one switchable category (COM-387). Each catalog has its own
+// The nine item catalogs, as one switchable category (COM-387). Each catalog has its own
 // struct type, so the store and dressing-room handlers used to repeat the same row/radio/lookup
 // code once per catalog; they now loop over these categories and go through the accessors
 // below instead. Enum order is the purchase lookup's search order (the store's section order
@@ -6451,7 +6461,7 @@ static void handleConfigCityGet() {
 // the append-only catalog rule is untouched.
 enum ItemCategory : uint8_t {
     ITEM_STUFFY, ITEM_BLANKET, ITEM_ROOM_THEME, ITEM_CAT_COLOR,
-    ITEM_ACCESSORY, ITEM_GLASSES, ITEM_BADGE, ITEM_TOY, ITEM_CATEGORY_COUNT,
+    ITEM_ACCESSORY, ITEM_GLASSES, ITEM_BADGE, ITEM_TOY, ITEM_STRIP_COLOR, ITEM_CATEGORY_COUNT,
     // Store sections that aren't catalogs (COM-506) each get their own value past the catalogs, so
     // STORE_SECTIONS[] and the purchase redirect can tell them apart. Never index catalog arrays
     // with these.
@@ -6471,7 +6481,7 @@ struct CatalogEntry {
 
 static constexpr int ITEM_CATALOG_COUNTS[ITEM_CATEGORY_COUNT] = {
     STUFFY_COUNT, BLANKET_COLOR_COUNT, ROOM_THEME_COUNT, CAT_COLOR_COUNT,
-    ACCESSORY_COUNT, GLASSES_COUNT, BADGE_COUNT, TOY_COUNT,
+    ACCESSORY_COUNT, GLASSES_COUNT, BADGE_COUNT, TOY_COUNT, STRIP_COLOR_COUNT,
 };
 
 static CatalogEntry catalogEntry(ItemCategory cat, int i) {
@@ -6484,6 +6494,7 @@ static CatalogEntry catalogEntry(ItemCategory cat, int i) {
         case ITEM_ACCESSORY:  return {ACCESSORIES[i].id, ACCESSORIES[i].label, ACCESSORIES[i].webColor, ACCESSORIES[i].cost};
         case ITEM_GLASSES:    return {GLASSES[i].id, GLASSES[i].label, GLASSES[i].webColor, GLASSES[i].cost};
         case ITEM_BADGE:      return {BADGES[i].id, BADGES[i].label, BADGES[i].webColor, BADGES[i].cost};
+        case ITEM_STRIP_COLOR: return {STRIP_COLORS[i].id, STRIP_COLORS[i].label, STRIP_COLORS[i].webColor, STORE_COST_STRIP_COLOR};
         default:              return {TOYS[i].id, TOYS[i].label, nullptr, TOYS[i].cost};
     }
 }
@@ -6575,6 +6586,7 @@ static uint8_t& storeSeenCount(ItemCategory cat) {
         case ITEM_ACCESSORY:  return c.seenAccessoryCount;
         case ITEM_GLASSES:    return c.seenGlassesCount;
         case ITEM_BADGE:      return c.seenBadgeCount;
+        case ITEM_STRIP_COLOR: return c.seenStripColorCount;
         default:              return c.seenToyCount;
     }
 }
@@ -6591,6 +6603,7 @@ static uint32_t ownedItems(ItemCategory cat) {
         case ITEM_ACCESSORY:  return c.ownedAccessories;
         case ITEM_GLASSES:    return c.ownedGlasses;
         case ITEM_BADGE:      return c.ownedBadges;
+        case ITEM_STRIP_COLOR: return c.ownedStripColors;
         default:              return c.ownedToys;
     }
 }
@@ -6608,6 +6621,7 @@ static void setItemOwned(ItemCategory cat, int i, bool owned) {
         case ITEM_ACCESSORY:  c.ownedAccessories   = mask; break;
         case ITEM_GLASSES:    c.ownedGlasses       = mask; break;
         case ITEM_BADGE:      c.ownedBadges        = mask; break;
+        case ITEM_STRIP_COLOR: c.ownedStripColors = mask; break;
         default:              c.ownedToys          = mask; break;
     }
 }
@@ -6624,6 +6638,7 @@ static uint8_t* equippedItemField(ItemCategory cat) {
         case ITEM_ACCESSORY:  return &c.equippedAccessory;
         case ITEM_GLASSES:    return &c.equippedGlasses;
         case ITEM_BADGE:      return &c.equippedBadge;
+        case ITEM_STRIP_COLOR: return &c.equippedStripColor;
         default:              return &c.equippedToy;
     }
 }
@@ -6672,16 +6687,32 @@ static void setStoreItemOwned(ItemCategory cat, int idx, bool owned) {
 }
 
 // ── Advent calendar rewards (COM-655) ─────────────────────────────────────────────────
-// What a gift door gave is kept as one byte per gift slot in adventGifts: the category in the
-// high nibble and the catalog index in the low one (0 for the right-arm slot), or 0xFF for the
+// What a gift door gave is kept as one byte per gift slot in adventGifts: the category's code (see
+// adventGiftCode()) in the high nibble and the catalog index in the low one (0 for the right-arm
+// slot), or 0xFF for the
 // points fallback and unopened doors. Entries past the low nibble's 16 (room themes can have up to
 // 32 since COM-945) are never gifts, see isAdventGiftCandidate(), so the index always fits.
 static constexpr uint8_t ADVENT_NO_GIFT = 0xFF;
 static constexpr int ADVENT_GIFT_MAX_INDEX = 0x0F;
-static_assert(ITEM_RIGHT_ARM_SLOT < 15, "an Advent gift's category must fit a nibble and not collide with 0xFF");
+// The saved code for the right-arm slot. It's ITEM_RIGHT_ARM_SLOT's value from before COM-888 added
+// a ninth catalog, and must never change: saved calendars use it. Catalogs from that one on are
+// saved as their value plus one, to step over it.
+static constexpr uint8_t ADVENT_GIFT_RIGHT_ARM = 8;
+static constexpr uint8_t adventGiftCode(ItemCategory cat) {
+    return cat == ITEM_RIGHT_ARM_SLOT ? ADVENT_GIFT_RIGHT_ARM : cat < ADVENT_GIFT_RIGHT_ARM ? cat : cat + 1;
+}
+static constexpr ItemCategory adventGiftCategory(uint8_t code) {
+    return code == ADVENT_GIFT_RIGHT_ARM ? ITEM_RIGHT_ARM_SLOT : (ItemCategory)(code < ADVENT_GIFT_RIGHT_ARM ? code : code - 1);
+}
+static_assert(ITEM_TOY == 7 && ITEM_STRIP_COLOR == 8, "saved Advent gifts use these values, so only add categories after them");
+static_assert(adventGiftCategory(adventGiftCode(ITEM_TOY)) == ITEM_TOY &&
+              adventGiftCategory(adventGiftCode(ITEM_STRIP_COLOR)) == ITEM_STRIP_COLOR &&
+              adventGiftCategory(adventGiftCode(ITEM_RIGHT_ARM_SLOT)) == ITEM_RIGHT_ARM_SLOT,
+              "an Advent gift must read back as the category it was saved as");
+static_assert(ITEM_CATEGORY_COUNT < 15, "an Advent gift's category code must fit a nibble and not collide with 0xFF");
 
 static uint8_t packAdventGift(ItemCategory cat, int idx) {
-    return (uint8_t)((cat << 4) | (cat == ITEM_RIGHT_ARM_SLOT ? 0 : (idx & ADVENT_GIFT_MAX_INDEX)));
+    return (uint8_t)((adventGiftCode(cat) << 4) | (cat == ITEM_RIGHT_ARM_SLOT ? 0 : (idx & ADVENT_GIFT_MAX_INDEX)));
 }
 
 static uint8_t adventGiftByte(int slot) {
@@ -6737,12 +6768,12 @@ static bool pickAdventGift(ItemCategory& outCat, int& outIdx) {
 static const char* adventGiftLabel(int slot) {
     uint8_t b = adventGiftByte(slot);
     if (b == ADVENT_NO_GIFT) return nullptr;
-    ItemCategory cat = (ItemCategory)(b >> 4);
+    ItemCategory cat = adventGiftCategory(b >> 4);
     int idx = b & ADVENT_GIFT_MAX_INDEX;
     if (cat == ITEM_RIGHT_ARM_SLOT) return "Right Arm Slot";
     if (cat >= ITEM_CATEGORY_COUNT || idx >= ITEM_CATALOG_COUNTS[cat]) return nullptr;
     static char buf[40];
-    const char* prefix = cat == ITEM_BLANKET ? "Blanket - " : cat == ITEM_CAT_COLOR ? "Cat - " : "";
+    const char* prefix = cat == ITEM_BLANKET ? "Blanket - " : cat == ITEM_CAT_COLOR ? "Cat - " : cat == ITEM_STRIP_COLOR ? "Strip - " : "";
     snprintf(buf, sizeof(buf), "%s%s", prefix, catalogEntry(cat, idx).label);
     return buf;
 }
@@ -7033,7 +7064,7 @@ static void appendStoreItemRow(String& html, const char* item, const char* webCo
 // same item id posts a second purchase once the first copy is owned, labeled "Buy 2nd for N"
 // so it's clear the button re-buys the same item; only owning both copies shows as owned.
 static void appendStoreRow(String& html, ItemCategory cat, int i, uint32_t points, const char* from, bool isNew) {
-    static const char* const LABEL_PREFIXES[ITEM_CATEGORY_COUNT] = {"", "Blanket - ", "", "Cat - ", "", "", "", ""};
+    static const char* const LABEL_PREFIXES[ITEM_CATEGORY_COUNT] = {"", "Blanket - ", "", "Cat - ", "", "", "", "", "Strip - "};
     CatalogEntry e = catalogEntry(cat, i);
     bool owned = ownedItems(cat) & (1u << i);
     const char* ownedText = owned ? "Owned" : nullptr;
@@ -7070,6 +7101,7 @@ static void appendComboRow(String& html, int i, uint32_t points, const char* fro
         if (cat == ITEM_BLANKET) html += " blanket";
         else if (cat == ITEM_ROOM_THEME) html += " room";
         else if (cat == ITEM_CAT_COLOR) html += " cat";
+        else if (cat == ITEM_STRIP_COLOR) html += " strip";
         if (storeItemOwned(cat, idx)) html += " <span class='owned'>\xE2\x9C\x93</span>";
     }
     html += "</div></div>";
@@ -7111,6 +7143,7 @@ static constexpr StoreSection STORE_SECTIONS[] = {
     {"glasses",     "Glasses",            nullptr,                                            ITEM_GLASSES},
     {"badges",      "Badges - Chest",     nullptr,                                            ITEM_BADGE},
     {"toys",        "Toys",               "For the Right Arm slot.",                          ITEM_TOY},
+    {"strip",       "Button Strip",       "The bar behind the buttons at the bottom of the screen.", ITEM_STRIP_COLOR},
     {"right_arm",   "Right Arm Slot",     "Day &amp; night, holds either a Buddy or a Toy.",  ITEM_RIGHT_ARM_SLOT},
 };
 static constexpr int STORE_SECTION_COUNT = sizeof(STORE_SECTIONS) / sizeof(STORE_SECTIONS[0]);
@@ -7314,6 +7347,8 @@ static void appendStoreSectionRows(String& rows, const StoreSection& section, ui
         // EQUIP_NONE — see the comment above that catalog) but the wizard and Dress page both
         // list it as an explicit choice, so show it here too rather than have it look missing.
         if (section.cat == ITEM_CAT_COLOR) rows += "<div class='item'><span>Cat - White</span><span class='owned'>Owned</span></div>\n";
+        // The strip's free default isn't a STRIP_COLORS[] entry either (COM-888).
+        if (section.cat == ITEM_STRIP_COLOR) rows += "<div class='item'><span>Strip - Default</span><span class='owned'>Owned</span></div>\n";
         // A seen*Count counts store entries, not indexes: in ACCESSORIES[] and ROOM_THEMES[] the
         // store entries aren't a contiguous prefix (theme-week exclusives sit between them), so
         // a row is NEW when its rank among the catalog's store entries is past the seen count.
@@ -7537,6 +7572,7 @@ static void handleConfigResetPost() {
     dirty.header = true;
     dirty.animal = true;
     dirty.animalBg = true;  // reset clears any equipped room theme back to default
+    dirty.strip = true;     // ... and the strip color
     wm.server->sendHeader("Location", "/config/backup?reset=1");
     wm.server->send(302, "text/plain", "");
 }
@@ -7595,6 +7631,7 @@ static void handleConfigBackupPost() {
     dirty.header = true;
     dirty.animal = true;  // name/points/owned/equipped items may have changed
     dirty.animalBg = true;  // restored backup may carry a different equipped room theme
+    dirty.strip = true;     // ... or strip color
     wm.server->sendHeader("Location", "/config/backup?saved=1");
     wm.server->send(302, "text/plain", "");
 }
@@ -8311,6 +8348,7 @@ static void handleConfigStorePost() {
     }
     dirty.animal = true;
     dirty.animalBg = true;  // a newly bought room theme auto-equips, changing the backdrop
+    if (cat == ITEM_STRIP_COLOR) dirty.strip = true;  // so does a strip color
     redirectToStoreSection(cat, "saved=1");
 }
 
@@ -8346,13 +8384,14 @@ static void appendPickRadio(String& html, const char* field, const char* valuePr
 
 static const char NOT_OWNED_HTML[] = "<p style='color:#888'>Not owned yet — visit the Store.</p>";
 
-// A "None" option plus one option per owned entry of `cat`, or the not-owned notice if none
+// A "None" option (labelled `noneLabel`) plus one option per owned entry of `cat`, or the not-owned
+// notice if none
 // are owned. Used by every single-slot picker on the dressing room page.
-static String buildPickGroup(const char* field, ItemCategory cat, int equippedIdx) {
+static String buildPickGroup(const char* field, ItemCategory cat, int equippedIdx, const char* noneLabel = "None") {
     uint32_t owned = ownedItems(cat);
     if (owned == 0) return NOT_OWNED_HTML;
     String html;
-    appendPickRadio(html, field, "", "none", "None", nullptr, equippedIdx < 0);
+    appendPickRadio(html, field, "", "none", noneLabel, nullptr, equippedIdx < 0);
     for (int i = 0; i < ITEM_CATALOG_COUNTS[cat]; i++) {
         if (!(owned & (1u << i))) continue;
         CatalogEntry e = catalogEntry(cat, i);
@@ -8456,6 +8495,7 @@ static void handleConfigDressGet() {
     page.replace("%%ACCESSORY_OPTIONS%%", buildPickGroup("accessory", ITEM_ACCESSORY, equippedAccessoryIndex()));
     page.replace("%%GLASSES_OPTIONS%%", buildPickGroup("glasses", ITEM_GLASSES, equippedGlassesIndex()));
     page.replace("%%BADGE_OPTIONS%%", buildPickGroup("badge", ITEM_BADGE, equippedBadgeIndex()));
+    page.replace("%%STRIP_OPTIONS%%", buildPickGroup("stripColor", ITEM_STRIP_COLOR, equippedStripColorIndex(), "Default"));
 
     String msg = "";
     if (wm.server->hasArg("saved"))
@@ -8630,6 +8670,8 @@ static void handleConfigDressPost() {
 
     if (!applyEquipField("badge", ITEM_BADGE, changed)) return;
 
+    if (!applyEquipField("stripColor", ITEM_STRIP_COLOR, changed)) return;  // "none" is the default strip
+
     // Rename any owned cat (including white) — one optional field per color, submitted
     // alongside its radio button. Absent fields (e.g. a plain equip-only submission from
     // an older cached page) are left untouched rather than clobbered with an empty name.
@@ -8648,6 +8690,7 @@ static void handleConfigDressPost() {
         configMgr.save();
         dirty.animal = true;
         dirty.animalBg = true;  // equip/unequip changes the backdrop directly
+        dirty.strip = true;     // ... and may change the strip color
     }
     wm.server->sendHeader("Location", "/config/dress?saved=1");
     wm.server->send(302, "text/plain", "");
