@@ -1492,8 +1492,9 @@ host.
   9, so `adventGiftCode()` keeps its saved code at 8.
 - **Flash** (against master e7caff9): `cyd` 1,237,249 → 1,238,541 B (+1,292 B, 94.5%), `cyd-cap`
   1,248,997 → 1,250,265 B (+1,268 B, 95.4%), `freenove-s3` 1,190,885 → 1,192,157 B (+1,272 B).
-- Flashed to a `cyd-cap`, which starts cleanly. The `cyd` and `freenove-s3` screens use the same colour
-  values but haven't been looked at.
+- Checked on a `cyd-cap`: every button is readable on all eight colours, and buying, swapping,
+  restarting and restoring a backup all work. The `cyd` and `freenove-s3` screens use the same
+  colour values but haven't been looked at.
 
 ## Branch & Files
 
