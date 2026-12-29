@@ -6687,11 +6687,11 @@ static void setStoreItemOwned(ItemCategory cat, int idx, bool owned) {
 }
 
 // ── Advent calendar rewards (COM-655) ─────────────────────────────────────────────────
-// What a gift door gave is kept as one byte per gift slot in adventGifts: the category's code (see
-// adventGiftCode()) in the high nibble and the catalog index in the low one (0 for the right-arm
-// slot), or 0xFF for the
-// points fallback and unopened doors. Entries past the low nibble's 16 (room themes can have up to
-// 32 since COM-945) are never gifts, see isAdventGiftCandidate(), so the index always fits.
+// What a gift door gave is kept as one byte per gift slot in adventGifts: the category's code
+// (see adventGiftCode()) in the high nibble and the catalog index in the low one (0 for the
+// right-arm slot), or 0xFF for the points fallback and unopened doors. Entries past the low
+// nibble's 16 (room themes can have up to 32 since COM-945) are never gifts, see
+// isAdventGiftCandidate(), so the index always fits.
 static constexpr uint8_t ADVENT_NO_GIFT = 0xFF;
 static constexpr int ADVENT_GIFT_MAX_INDEX = 0x0F;
 // The saved code for the right-arm slot. It's ITEM_RIGHT_ARM_SLOT's value from before COM-888 added
@@ -8384,9 +8384,9 @@ static void appendPickRadio(String& html, const char* field, const char* valuePr
 
 static const char NOT_OWNED_HTML[] = "<p style='color:#888'>Not owned yet — visit the Store.</p>";
 
-// A "None" option (labelled `noneLabel`) plus one option per owned entry of `cat`, or the not-owned
-// notice if none
-// are owned. Used by every single-slot picker on the dressing room page.
+// A "None" option (labelled `noneLabel`) plus one option per owned entry of `cat`, or the
+// not-owned notice if none are owned. Used by every single-slot picker on the dressing room
+// page.
 static String buildPickGroup(const char* field, ItemCategory cat, int equippedIdx, const char* noneLabel = "None") {
     uint32_t owned = ownedItems(cat);
     if (owned == 0) return NOT_OWNED_HTML;
